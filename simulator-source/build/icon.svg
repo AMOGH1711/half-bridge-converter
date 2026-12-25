@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c5578"/><stop offset="1" stop-color="#0a2133"/></linearGradient></defs>
+<g transform="translate(24 24) scale(1.0166666666666666) translate(-32 -32)">
+<rect x="32" y="32" width="960" height="960" rx="210" fill="url(#bg)"/>
+<path d="M192 96V928" stroke="#ffffff" stroke-opacity=".09" stroke-width="5"/><path d="M352 96V928" stroke="#ffffff" stroke-opacity=".09" stroke-width="5"/><path d="M512 96V928" stroke="#ffffff" stroke-opacity=".09" stroke-width="5"/><path d="M672 96V928" stroke="#ffffff" stroke-opacity=".09" stroke-width="5"/><path d="M832 96V928" stroke="#ffffff" stroke-opacity=".09" stroke-width="5"/><path d="M96 220H928" stroke="#ffffff" stroke-opacity=".09" stroke-width="5"/><path d="M96 380H928" stroke="#ffffff" stroke-opacity=".09" stroke-width="5"/><path d="M96 540H928" stroke="#ffffff" stroke-opacity=".09" stroke-width="5"/><path d="M96 700H928" stroke="#ffffff" stroke-opacity=".09" stroke-width="5"/><path d="M96 860H928" stroke="#ffffff" stroke-opacity=".09" stroke-width="5"/>
+<path d="M150 380H232V200H362V380H442V560H572V380H652V200H782V380H874" fill="none" stroke="#ffffff" stroke-width="56" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M150 852C252 852 300 592 402 592C484 592 502 694 582 694C652 694 700 658 874 662" fill="none" stroke="#ff9a2e" stroke-width="56" stroke-linecap="round"/>
+</g></svg>

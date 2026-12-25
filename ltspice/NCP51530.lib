@@ -1,0 +1,203 @@
+* ============================================================================
+* NCP51530A / NCP51530B  -  700 V high-side / low-side gate driver
+* Behavioural LTspice model, typical values at 25 C
+* Built from onsemi data sheet NCP51530/D Rev. 6 (Feb 2023).
+* This is NOT an onsemi model.
+*
+* Pins, SOIC-8 order:  1 HIN  2 LIN  3 GND  4 LO  5 VCC  6 HB  7 HO  8 VB
+* (the ground pin is called COM below because LTspice treats a node named
+*  "GND" as global node 0, which would hide ground-bounce effects)
+*
+* Use the symbols NCP51530A.asy / NCP51530B.asy, or netlist it directly:
+*   XU1 HIN LIN 0 LO VCC HB HO VB NCP51530A
+*
+* Optional instance parameters (put them on the symbol's SpiceLine):
+*   TPD     propagation delay          A: 60n (max 100n)   B: 25n (max 40n)
+*   TFILT   input filter, A only       40n typ, 30n min  (keep TPD-TFILT > 10n)
+*   TDM     extra delay of HO vs LO    0   (data sheet limit is +/-7n)
+*   VCCON   VCC UVLO turn-on           9.1 (8.6 to 9.6)
+*   VBON    VB-HB UVLO turn-on         8.5 (8.0 to 9.0)
+*   TSTART  VB-good to first HO pulse  10u (data sheet gives the max only)
+*   Example:  TPD=100n TDM=7n
+*
+* Modelled:  input thresholds, hysteresis and pulldown; the A version's glitch
+*   filter; propagation delay; VCC and VB undervoltage lockout with hysteresis;
+*   edge-triggered HO latch (after VB recovers, HO waits for the next HIN rising
+*   edge); current-limited outputs with body diodes; rise/fall time; quiescent
+*   and switching supply current; level-shifter charge; HB leakage.
+*
+* NOT modelled:  temperature, dv/dt and negative-HB failure limits, impact-
+*   ionisation current, absolute maximum ratings, package inductance, input
+*   capacitance, and the change of peak current with supply voltage (3.5 A / 3 A
+*   is held from 12 V).
+*
+* Assumed, not in the data sheet:  200 ns UVLO response time, 44 pF output
+*   capacitance (fitted to the no-load operating current), TSTART = its maximum.
+*
+* Use notes:
+*   - The part has no interlock and no dead time: HIN = LIN = 1 turns both on.
+*   - Start the simulation with HIN low. If HIN is already high at t = 0, HO may
+*     start on or may wait for the next HIN rising edge.
+*   - In power-stage circuits add  .options abstol=100n
+*
+* Checked against the data sheet in ngspice 42, not in LTspice.
+* ============================================================================
+
+.subckt NCP51530A HIN LIN COM LO VCC HB HO VB PARAMS: TPD=60n TFILT=40n TDM=0
++ VCCON=9.1 VBON=8.5 TSTART=10u
+XSL LIN COM sl NCP51530_INP
+XSH HIN COM sh NCP51530_INP
+XFL sl fl NCP51530_FILT PARAMS: TFILT={TFILT}
+XFH sh fh NCP51530_FILT PARAMS: TFILT={TFILT}
+XGL sl NCP51530_STEP PARAMS: TSPAN={TPD+10n}
+XGH sh NCP51530_STEP PARAMS: TSPAN={TPD+10n}
+XC fh fl COM LO VCC HB HO VB NCP51530_CORE PARAMS: TDEL={TPD-TFILT-0.2n}
++ TDM={TDM} VCCON={VCCON} VBON={VBON} TSTART={TSTART}
+.ends NCP51530A
+
+.subckt NCP51530B HIN LIN COM LO VCC HB HO VB PARAMS: TPD=25n TDM=0
++ VCCON=9.1 VBON=8.5 TSTART=10u
+XSL LIN COM sl NCP51530_INP
+XSH HIN COM sh NCP51530_INP
+XGL sl NCP51530_STEP PARAMS: TSPAN={TPD+10n}
+XGH sh NCP51530_STEP PARAMS: TSPAN={TPD+10n}
+XC sh sl COM LO VCC HB HO VB NCP51530_CORE PARAMS: TDEL={TPD}
++ TDM={TDM} VCCON={VCCON} VBON={VBON} TSTART={TSTART}
+.ends NCP51530B
+
+* ------------------------------------------------- input: Schmitt trigger ----
+* internal logic nodes are 0..1 V, referred to node 0 (no current in the pins)
+.subckt NCP51530_INP IN REF OUT PARAMS: VIH=2.7 VIL=1.4 RPD=175k
+.param VMID={(VIH+VIL)/2}
+.param VHY={VIH-VIL+0.25}
+RPD IN REF {RPD}
+B1 x 0 V=0.5*(1+tanh(20*(V(IN,REF)-{VMID}+{VHY}*(V(y)-0.5))))
+R1 x y 1k
+C1 y 0 2p
+B2 OUT 0 V=0.5*(1+tanh(20*(V(y)-0.5)))
+.ends NCP51530_INP
+
+* ------------------------------------------- glitch filter (A version only) ---
+* a ramp that must run for TFILT before the output is allowed to change
+.subckt NCP51530_FILT IN OUT PARAMS: TFILT=40n
+.param IFLT={0.95p/TFILT}
+.param GCL={50*IFLT}
+B1 0 f I={IFLT}*(2*V(IN)-1)-{GCL}*(max(V(f)-1,0)+min(V(f),0))
+C1 f 0 1p
+R1 f 0 100Meg
+B2 x 0 V=0.5*(1+tanh(40*(V(f)-0.5+0.9*(V(y)-0.5))))
+R2 x y 1k
+C2 y 0 2p
+B3 OUT 0 V=0.5*(1+tanh(20*(V(y)-0.5)))
+.ends NCP51530_FILT
+
+* --------------------------------------------- delay line, five equal stages ---
+.subckt NCP51530_DLY IN OUT PARAMS: TDEL=25n
+.param IDLY={2.55p/TDEL}
+.param GCD={50*IDLY}
+B1 0 n1 I={IDLY}*tanh(20*(V(IN)-0.5))-{GCD}*(max(V(n1)-1,0)+min(V(n1),0))
+C1 n1 0 1p
+R1 n1 0 100Meg
+B2 0 n2 I={IDLY}*tanh(20*(V(n1)-0.5))-{GCD}*(max(V(n2)-1,0)+min(V(n2),0))
+C2 n2 0 1p
+R2 n2 0 100Meg
+B3 0 n3 I={IDLY}*tanh(20*(V(n2)-0.5))-{GCD}*(max(V(n3)-1,0)+min(V(n3),0))
+C3 n3 0 1p
+R3 n3 0 100Meg
+B4 0 n4 I={IDLY}*tanh(20*(V(n3)-0.5))-{GCD}*(max(V(n4)-1,0)+min(V(n4),0))
+C4 n4 0 1p
+R4 n4 0 100Meg
+B5 0 n5 I={IDLY}*tanh(20*(V(n4)-0.5))-{GCD}*(max(V(n5)-1,0)+min(V(n5),0))
+C5 n5 0 1p
+R5 n5 0 100Meg
+B6 OUT 0 V=0.5*(1+tanh(20*(V(n5)-0.5)))
+.ends NCP51530_DLY
+
+* ------------------------------------------------------- timestep governor ----
+* A damped 8 ns resonator, struck by each input edge and connected to nothing
+* else. It makes the solver take sub-ns steps while an edge is travelling
+* through the driver, so the delays do not depend on your .tran maximum step.
+.subckt NCP51530_STEP IN PARAMS: TSPAN=35n
+R1 IN a {15u/TSPAN}
+L1 a b 1.62u
+C1 b 0 1p
+.ends NCP51530_STEP
+
+* ---------------------------------------------------------------- core --------
+.subckt NCP51530_CORE HL LL COM LO VCC HB HO VB PARAMS: TDEL=25n TDM=0
++ VCCON=9.1 VBON=8.5 TSTART=10u
+* undervoltage lockouts
+XUVC VCC COM vccok NCP51530_UVLO PARAMS: VON={VCCON} VHYS=0.5
+XUVB VB  HB  vbok  NCP51530_UVLO PARAMS: VON={VBON}  VHYS=0.5
+* AND with VCC good, then the propagation delay (TFIX = delay of other stages)
+.param TFIX=4.0n
+.param TDL={TDEL-TFIX}
+.param TDH={TDEL-TFIX+TDM}
+BL lg 0 V=V(LL)*V(vccok)
+XDL lg lcmd NCP51530_DLY PARAMS: TDEL={TDL}
+BH hg 0 V=V(HL)*V(vccok)
+XDH hg hcmd NCP51530_DLY PARAMS: TDEL={TDH}
+* high-side start-up timer
+.param ITUP={93p/TSTART}
+BTM 0 tmr I={ITUP}*V(vbok)-1m*(1-V(vbok))
++ -0.05*(max(V(tmr)-1,0)+min(V(tmr),0))
+CTM tmr 0 100p
+RTM tmr 0 100Meg
+BRD rdy 0 V=0.5*(1+tanh(100*(V(tmr)-0.9)))*V(vbok)
+* high-side latch: blocked while VB is not good, released only when HIN is low
+BIN inx 0 V=0.5*(1+tanh(20*(2*(1-V(rdy))+V(inh)-(1-V(hcmd))-0.5)))
+RIN inx inh 1k
+CIN inh 0 2p
+BHD hd 0 V=0.5*(1+tanh(20*(V(hcmd)*V(rdy)*(1-V(inh))-0.5)))
+* output stages
+BLD ld 0 V=0.5*(1+tanh(20*(V(lcmd)-0.5)))
+XOL ld   VCC LO COM NCP51530_OUTS
+XOH hd   VB  HO HB  NCP51530_OUTS
+* quiescent currents
+BQC VCC COM I=0.15m*tanh(V(VCC,COM)/2)
+BQB VB  HB  I=0.10m*tanh(V(VB,HB)/2)
+RHB HB COM {700/6u}
+* switching charge per cycle: 0.4 nC from VCC, 0.5 nC level shifter VB to GND
+RP1 lcmd lp 5k
+CP1 lp 0 1p
+BP1 VCC COM I=0.04*abs(V(lcmd)-V(lp))*tanh(max(V(VCC,COM),0)/2)
+RP2 hcmd hp 5k
+CP2 hp 0 1p
+BP2 VB COM I=0.05*abs(V(hcmd)-V(hp))*tanh(max(V(VB,COM),0)/2)
+* substrate diode
+DSUB COM VB DNCPB
+.model DNCPB D(Is=1p N=1 Rs=0.2)
+.ends NCP51530_CORE
+
+* ------------------------------------------------- undervoltage lockout ------
+.subckt NCP51530_UVLO SUP REF OK PARAMS: VON=9.1 VHYS=0.5 TUV=200n
+.param VMID={VON-VHYS/2}
+B1 x 0 V=0.5*(1+tanh(200*(V(SUP,REF)-{VMID}+{VHYS}*(V(y)-0.5))))
+R1 x y 1k
+C1 y 0 {TUV/1k}
+B2 OK 0 V=0.5*(1+tanh(40*(V(y)-0.5)))
+.ends NCP51530_UVLO
+
+* ------------------------------------------------------------ output stage ---
+* I = Isat*tanh(V/(Ron*Isat)):  1.50 ohm and 3.5 A source, 1.25 ohm and 3 A sink
+* (reverse current is purely resistive, in parallel with the body diode)
+* TGR/TGF: internal gate time constants that set rise/fall time with 1 nF
+.subckt NCP51530_OUTS DRV VDD OUT VSS PARAMS: ISRC=3.58 RSRC=1.5 ISNK=3.01
++ RSNK=1.25 TGR=5.3n TGF=5.7n COUT=44p
+.param IGR={1p/TGR}
+.param IGF={1p/TGF}
+.param VSRC={RSRC*ISRC}
+.param VSNK={RSNK*ISNK}
+B1 0 gp I=(V(DRV)-V(gp))*({IGR}*V(DRV)+1m*(1-V(DRV)))
+C1 gp 0 1p
+R1 gp 0 100Meg
+B2 0 gn I=(1-V(DRV)-V(gn))*({IGF}*(1-V(DRV))+1m*V(DRV))
+C2 gn 0 1p
+R2 gn 0 100Meg
+B3 VDD OUT I={ISRC}*V(gp)*V(gp)*(tanh(max(V(VDD,OUT),0)/{VSRC})+min(V(VDD,OUT),0)/{VSRC})
+B4 OUT VSS I={ISNK}*V(gn)*V(gn)*(tanh(max(V(OUT,VSS),0)/{VSNK})+min(V(OUT,VSS),0)/{VSNK})
+C3 OUT VSS {COUT}
+D1 OUT VDD DNCPO
+D2 VSS OUT DNCPO
+.model DNCPO D(Is=1p N=1 Rs=0.1)
+.ends NCP51530_OUTS

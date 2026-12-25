@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Half-Bridge Simulator 2</title>
+<meta name="description" content="Circuit simulator for an isolated half-bridge DC-DC converter, laid out like Simulink or an oscilloscope program: menus, a component library, a clickable schematic, waveform plots and a properties panel, in light and dark. People change the input, load, transformer and filter, run the switching or averaged model and read ripple, losses and efficiency. MOSFET models are made from datasheet PDFs, and projects can be saved. Also: power electronics design tool, SPICE-like converter calculator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" media="print" onload="this.media='all'">
+<script>
+/* the right theme and layout before anything is drawn; js/ui/theme.js and js/ui/dock.js take over from here */
+(function () {
+  var r = document.documentElement, p = 'system', h = r.dataset.theme; try { p = JSON.parse(localStorage.getItem('hb2-theme')) || 'system'; } catch (e) { /* no storage */ }
+  r.dataset.ui = p === 'dark' || p === 'light' ? p : h === 'dark' || h === 'light' ? h : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; r.dataset.size = innerWidth >= 1060 ? 'wide' : innerWidth >= 600 ? 'medium' : 'small';
+})();
+</script>
+<link rel="modulepreload" href="js/core/format.js">
+<link rel="modulepreload" href="js/core/library.js">
+<link rel="modulepreload" href="js/core/platform.js">
+<link rel="modulepreload" href="js/core/project.js">
+<link rel="modulepreload" href="js/core/run.js">
+<link rel="modulepreload" href="js/core/select.js">
+<link rel="modulepreload" href="js/core/signals.js">
+<link rel="modulepreload" href="js/core/state.js">
+<link rel="modulepreload" href="js/core/vault.js">
+<link rel="modulepreload" href="js/core/web.js">
+<link rel="modulepreload" href="js/datasheet/extract.js">
+<link rel="modulepreload" href="js/datasheet/identify.js">
+<link rel="modulepreload" href="js/datasheet/ocrfix.js">
+<link rel="modulepreload" href="js/datasheet/pdftext.js">
+<link rel="modulepreload" href="js/datasheet/reader.js">
+<link rel="modulepreload" href="js/engine/converter.js">
+<link rel="modulepreload" href="js/engine/device.js">
+<link rel="modulepreload" href="js/engine/mosfet.js">
+<link rel="modulepreload" href="js/engine/parts.js">
+<link rel="modulepreload" href="js/engine/steady.js">
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/ui/chart.js">
+<link rel="modulepreload" href="js/ui/compinfo.js">
+<link rel="modulepreload" href="js/ui/component.js">
+<link rel="modulepreload" href="js/ui/device.js">
+<link rel="modulepreload" href="js/ui/digitise.js">
+<link rel="modulepreload" href="js/ui/dock.js">
+<link rel="modulepreload" href="js/ui/dom.js">
+<link rel="modulepreload" href="js/ui/icons.js">
+<link rel="modulepreload" href="js/ui/inspector.js">
+<link rel="modulepreload" href="js/ui/library.js">
+<link rel="modulepreload" href="js/ui/menu.js">
+<link rel="modulepreload" href="js/ui/panels.js">
+<link rel="modulepreload" href="js/ui/schematic.js">
+<link rel="modulepreload" href="js/ui/theme.js">
+<link rel="modulepreload" href="js/ui/wave.js">
+</head>
+<body>
+<div id="app">
+  <header id="menubar" role="menubar" aria-label="Main menu"><img class="logo" src="icon.png" alt="" width="18" height="18"></header>
+  <div id="toolbar" role="toolbar" aria-label="Simulation"></div>
+  <main id="dock"><div id="boot"><b>Half-Bridge Simulator</b><span>Starting…</span></div></main>
+  <footer id="status"></footer>
+</div>
+<div id="toasts" aria-live="polite"></div>
+<div id="tip" role="tooltip"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

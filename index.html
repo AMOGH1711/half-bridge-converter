@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>750 W half-bridge converter</title>
+<link rel="icon" href="simulator/icon.png">
+<style>
+:root{color-scheme:light dark;--bg:#fbfcfd;--ink:#1a2230;--ink2:#566173;--line:#d9dfe7;--link:#0b63c5;--hover:#eef4fb}
+@media (prefers-color-scheme:dark){:root{--bg:#12161c;--ink:#e6eaf0;--ink2:#9aa6b6;--line:#2b333f;--link:#7db4f5;--hover:#1a2230}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:680px;margin:0 auto;padding:64px 20px 48px}
+h1{margin:0 0 8px;font-size:30px;line-height:1.2;text-wrap:balance}
+p{margin:0;color:var(--ink2)}
+ul{list-style:none;margin:32px 0 0;padding:0;border-top:1px solid var(--line)}
+li{border-bottom:1px solid var(--line)}
+a{display:block;padding:16px 8px;color:inherit;text-decoration:none}
+a:hover{background:var(--hover)}
+a:focus-visible{outline:2px solid var(--link);outline-offset:-2px}
+b{color:var(--link);font-weight:600}
+span{display:block;color:var(--ink2);font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<h1>750 W half&#8209;bridge converter</h1>
+<p>98 to 130 V in, 50 V / 15 A out, silicon MOSFETs at 100 kHz.</p>
+<ul>
+<li><a href="simulator/"><b>Half-Bridge Simulator 2</b><span>Switching and averaged simulation, design from a specification, part selection, MOSFET models from datasheets</span></a></li>
+<li><a href="mosfet-capacitance-lab/"><b>MOSFET capacitance lab</b><span>How Cgs, Cgd and Cds hold charge, and why Cgd sets the switching speed</span></a></li>
+<li><a href="docs/MOSFET%20Gate%20Charging%20and%20Miller%20Plateau%20IPB200N25N3G.pdf"><b>MOSFET gate charging and the Miller plateau</b><span>Study of the converter’s MOSFET (PDF, 24&nbsp;pages)</span></a></li>
+<li><a href="archive/half-bridge-simulator-v1/"><b>First version of the simulator</b><span>Kept for reference; replaced by version 2</span></a></li>
+</ul>
+</main>
+</body>
+</html>

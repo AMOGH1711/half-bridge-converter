@@ -1,0 +1,85 @@
+{
+  "name": "hb-sim-desktop",
+  "productName": "Half-Bridge Simulator",
+  "version": "2.0.0",
+  "description": "Half-bridge DC-DC converter design and simulation: switching and averaged transients, design from a specification, part selection, and MOSFET models made from datasheets on this computer.",
+  "author": "Half-Bridge Simulator",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "icons": "python3 scripts/make-icons.py",
+    "start": "electron .",
+    "test": "sh run-tests.sh",
+    "dist:win": "electron-builder --win nsis zip --x64",
+    "dist:mac": "electron-builder --mac dmg zip --x64 --arm64",
+    "dist:win:from-linux": "electron-builder --win dir --x64 && python3 scripts/build-win-installer.py",
+    "dist:mac:from-linux": "node scripts/build-mac.mjs",
+    "web": "node scripts/web.mjs",
+    "test:web": "node test/vault.mjs && node test/web.mjs"
+  },
+  "build": {
+    "appId": "com.hbsim.desktop",
+    "productName": "Half-Bridge Simulator",
+    "copyright": "Half-Bridge Simulator",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "fileAssociations": [
+      {
+        "ext": "hbsim",
+        "name": "Half-Bridge Simulator project",
+        "description": "Half-Bridge Simulator project",
+        "role": "Editor",
+        "icon": "build/icon"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "icon": "build/icon.ico",
+      "signExecutable": false,
+      "legalTrademarks": ""
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Half-Bridge Simulator",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "Half-Bridge Simulator Setup ${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.icns",
+      "category": "public.app-category.developer-tools",
+      "darkModeSupport": true
+    }
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "pdfjs-dist": "3.11.174",
+    "tesseract.js": "^7.0.0"
+  }
+}

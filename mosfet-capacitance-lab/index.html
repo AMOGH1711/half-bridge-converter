@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOSFET capacitance lab</title>
+<meta name="description" content="An interactive simulator that explains the internal capacitances of an N-channel power MOSFET, centred on the gate-to-drain capacitance Cgd. Drag gate and drain voltages and watch animated charges, the electric field and the gate-driver current, run guided experiments, compare Cgs, Cgd and Cds, switch a buck converter and read Vgs, Vds and gate current on an oscilloscope, then study the Miller plateau. It looks like an engineering datasheet: cobalt title strip, device cross-section, circuit diagrams and dark scope panels.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--zone:light-dark(#eef2ff,#11172c);--panel:light-dark(#ffffff,#0e1324);--ink:light-dark(#0b0d12,#e8ebf4);--ink2:light-dark(#4b526a,#a4acc4);--line:light-dark(#d3daf0,#262e4d);--cobalt:#1240e0;--acc:light-dark(#1240e0,#8aa5ff);--pos:light-dark(#d42c2c,#ff6b6b);--neg:light-dark(#1f5fe0,#6aa6ff);--cgd:light-dark(#e3560b,#ff8a3d);--cgs:light-dark(#08906f,#34d3ae);--cds:light-dark(#6a4ce2,#a891ff);--oxide:light-dark(#fff1bf,#4d4528);--metal:light-dark(#aab1c2,#5d667d);--poly:light-dark(#3e4a66,#7f8fb0);--nsi:light-dark(#d4e3ff,#1a2a57);--nplus:light-dark(#86a9f6,#2d4caa);--psi:light-dark(#f9d6da,#4d2431);--pplus:light-dark(#efa3ac,#6e2c3c);--dep:light-dark(rgba(255,255,255,.78),rgba(8,10,20,.6));--scope:#0b1020}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;margin:0;line-height:1.08}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+sub{font-size:.72em;line-height:0}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.strip{background:var(--cobalt);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:12px max(16px,2.2vw)}
+.strip h1{font-size:clamp(24px,2.3vw,32px);letter-spacing:-.01em}
+.strip p{margin:2px 0 0;font-size:14px;opacity:.86}
+.brand{flex:1 1 300px}
+.nav{display:flex;flex-wrap:wrap;gap:6px}
+.nav button,.tools button{min-height:44px;border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;border-radius:999px;padding:0 16px;cursor:pointer;font-weight:600;font-size:15px}
+.nav button[aria-current=page]{background:#fff;color:var(--cobalt);border-color:#fff}
+.nav button:hover{background:rgba(255,255,255,.14)}
+.nav button[aria-current=page]:hover{background:#fff}
+.lock{font-size:12px;font-weight:600;margin-left:6px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.2)}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tools .lvl{display:flex;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:3px}
+.tools .lvl button{border:0;min-height:38px;padding:0 14px}
+.tools .lvl button[aria-pressed=true]{background:#fff;color:var(--cobalt)}
+</style>
+<header class="strip">
+  <div class="brand">
+    <h1>MOSFET capacitance lab</h1>
+    <p>N-channel power MOSFET: how Cgs, Cgd and Cds hold charge, and why Cgd sets the switching speed</p>
+  </div>
+  <nav class="nav" aria-label="Sections">
+    <button type="button" data-go="lab" aria-current="page">Cgd lab</button>
+    <button type="button" data-go="caps">Cgs, Cgd, Cds</button>
+    <button type="button" data-go="buck">Buck converter</button>
+    <button type="button" data-go="miller">Miller effect<span class="lock" id="millerLock" data-tip="Recommended after experiments A, B and C in the Cgd lab. Switch to Advanced to open it straight away.">after A–C</span></button>
+  </nav>
+  <div class="tools">
+    <div class="lvl" role="group" aria-label="Level">
+      <button type="button" id="modeBeg" aria-pressed="true" data-tip="Beginner: constant capacitances, the essential controls, and the guided experiments.">Beginner</button>
+      <button type="button" id="modeAdv" aria-pressed="false" data-tip="Advanced: voltage-dependent capacitance, driver resistance, slew rates, semiconductor view, MOSFET parameters and the Miller analysis.">Advanced</button>
+    </div>
+    <button type="button" id="pauseBtn" data-tip="Freeze the simulation clock and the animation. Sliders still set new targets; they take effect when you resume.">Pause</button>
+    <button type="button" id="resetBtn" data-tip="Restore the defaults of the section you are in.">Reset</button>
+  </div>
+</header>
+
+<style>
+.app{display:grid;gap:14px;padding:14px max(16px,2.2vw) 40px;max-width:1600px;margin:0 auto;grid-template-columns:290px minmax(0,1fr) 352px;grid-template-areas:"left mid right";align-items:start}
+.c-left{grid-area:left}.c-mid{grid-area:mid}.c-right{grid-area:right}
+.c-left,.c-mid,.c-right{display:grid;gap:14px}
+.view{display:grid;gap:14px}
+@media (max-width:1200px){.app{grid-template-columns:minmax(0,1fr) 330px;grid-template-areas:"mid right" "left right"}}
+@media (max-width:880px){.app{grid-template-columns:minmax(0,1fr);grid-template-areas:"mid" "right" "left"}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card h2{font-size:20px}
+.card h3{font-size:16px;margin-bottom:6px}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:8px}
+.badge{font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--zone);color:var(--ink2);border:1px solid var(--line);white-space:nowrap}
+.badge.warn{background:var(--cgd);color:#fff;border-color:transparent}
+.muted{color:var(--ink2)}
+.small{font-size:13.5px}
+.wide{overflow-x:auto;-webkit-overflow-scrolling:touch}
+figure{margin:0}
+figcaption{font-size:13.5px;color:var(--ink2);margin-top:8px;max-width:78ch}
+.stage{background:var(--zone);border-radius:10px}
+svg text{fill:var(--ink);font-family:Inter,system-ui,sans-serif}
+svg .t{font-size:13px}
+svg .ts{font-size:11.5px;fill:var(--ink2)}
+svg .tb{font-size:13.5px;font-weight:600}
+svg .tv{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+svg .wire{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+svg .thin{stroke-width:1.4}
+svg .dash{stroke-dasharray:5 4}
+svg .node{fill:var(--ink)}
+svg .hollow{fill:var(--panel);stroke:var(--ink);stroke-width:1.6}
+svg .src{fill:var(--panel);stroke:var(--ink);stroke-width:2}
+svg .plate{fill:none;stroke:var(--ink);stroke-width:4.5;stroke-linecap:round}
+svg .tagbg{fill:var(--panel);stroke:var(--line)}
+.q circle{stroke:none}.q path{fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round}
+.q.pos circle{fill:var(--pos)}.q.neg circle{fill:var(--neg)}
+.q.ion rect{fill:var(--panel);stroke:var(--pos);stroke-width:1.5}.q.ion path{stroke:var(--pos)}
+.q{transition:opacity .22s}
+.ghost{opacity:.3}
+.off{opacity:.32}
+</style>
+<main class="app">
+
+<!-- LEFT: device cross-section, shared by every section -->
+<style>
+#xsec{width:100%;height:auto;display:block}
+#xsec .metal{fill:var(--metal)}#xsec .poly{fill:var(--poly)}#xsec .ox{fill:var(--oxide)}#xsec .nsi{fill:var(--nsi)}#xsec .np{fill:var(--nplus)}#xsec .ps{fill:var(--psi)}#xsec .pp{fill:var(--pplus)}
+#xsec .dep{fill:none;stroke:var(--dep);stroke-linejoin:round}
+#xsec .rl{font-size:11px;fill:var(--ink)}
+#xsec .rlw{font-size:12px;fill:#fff;font-weight:600}
+#xsec .hl{fill:none;stroke-width:2.6;stroke-linejoin:round}
+#xsec .halo{fill:none;stroke-width:9;opacity:.22;stroke-linejoin:round;stroke-linecap:round}
+.hl-cgd .hl,.hl-cgd .halo{stroke:var(--cgd)}.hl-cgs .hl,.hl-cgs .halo{stroke:var(--cgs)}.hl-cds .hl,.hl-cds .halo{stroke:var(--cds)}
+.hl-cgd text{fill:var(--cgd)}.hl-cgs text{fill:var(--cgs)}.hl-cds text{fill:var(--cds)}
+.hlg{opacity:.28;transition:opacity .25s}.hlg .halo{display:none}.hlg.sel{opacity:1}.hlg.sel .halo{display:inline}
+.xs-vals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.xs-vals div{background:var(--zone);border-radius:8px;padding:6px 8px;font-size:12.5px;color:var(--ink2)}
+.xs-vals b{display:block;color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--ink2);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+</style>
+<section class="c-left" aria-label="Device cross-section">
+  <div class="card">
+    <div class="head"><h2>Inside the MOSFET</h2><span class="badge" data-tip="A planar vertical power MOSFET (VDMOS) cell, not to scale. Trench MOSFETs put the gate in a groove, but have the same three capacitances.">Simplified cell</span></div>
+    <svg id="xsec" viewBox="0 0 320 352" role="img" aria-label="Cross-section of a vertical power MOSFET cell showing source metal, gate electrode on thin gate oxide, n+ sources inside p-body wells, the n- drift region and the drain at the bottom, with the locations of Cgs, Cgd and Cds marked.">
+      <rect class="nsi" x="10" y="100" width="300" height="182" data-tip="n⁻ drift region: lightly doped silicon that blocks the drain voltage. Its surface between the p-wells (the JFET region) sits under the gate and forms the drain side of Cgd."/>
+      <path id="xsDepL" class="dep" d="M132 100C132 150 112 172 70 172H10" stroke-width="13"/>
+      <path id="xsDepR" class="dep" d="M188 100C188 150 208 172 250 172H310" stroke-width="13"/>
+      <rect id="xsJdep" x="132" y="100" width="56" height="0" fill="var(--dep)" data-tip="Depletion under the gate: when the drain is above the gate (Vgd below 0 V), electrons are pushed away from the surface, leaving fixed positive donor ions. This layer adds series capacitance, so Cgd falls."/>
+      <path class="ps" d="M10 100H132C132 150 112 172 70 172H10Z" data-tip="p-body: the channel forms at its surface, under the gate, when Vgs exceeds Vth."/>
+      <path class="ps" d="M310 100H188C188 150 208 172 250 172H310Z" data-tip="p-body: the channel forms at its surface, under the gate, when Vgs exceeds Vth."/>
+      <rect class="pp" x="10" y="100" width="18" height="18" data-tip="p⁺ body contact: ties the p-body to the source metal."/>
+      <rect class="pp" x="292" y="100" width="18" height="18" data-tip="p⁺ body contact: ties the p-body to the source metal."/>
+      <rect class="np" x="28" y="100" width="66" height="20" data-tip="n⁺ source: heavily doped, connected to the source metal. The gate overlaps its edge, which adds to Cgs."/>
+      <rect class="np" x="226" y="100" width="66" height="20" data-tip="n⁺ source: heavily doped, connected to the source metal. The gate overlaps its edge, which adds to Cgs."/>
+      <text class="rlw" x="61" y="115" text-anchor="middle">n⁺</text><text class="rlw" x="259" y="115" text-anchor="middle">n⁺</text>
+      <text class="rl" x="54" y="152" text-anchor="middle">p body</text><text class="rl" x="266" y="152" text-anchor="middle">p body</text>
+      <rect id="xsChanL" x="94" y="100" width="38" height="3.6" fill="var(--neg)" opacity="0" data-tip="Inversion channel: electrons drawn to the p-body surface when Vgs is above Vth. It connects the source to the drift region."/>
+      <rect id="xsChanR" x="188" y="100" width="38" height="3.6" fill="var(--neg)" opacity="0" data-tip="Inversion channel: electrons drawn to the p-body surface when Vgs is above Vth."/>
+      <rect id="xsAcc" x="132" y="100" width="56" height="3.6" fill="var(--neg)" opacity="0" data-tip="Accumulation layer: when the gate is above the drain (Vgd above 0 V), electrons gather at the drift-region surface. Cgd is then just the oxide capacitance: its largest value."/>
+      <text class="rl" x="160" y="226" text-anchor="middle">n⁻ drift</text>
+      <rect class="np" x="10" y="282" width="300" height="34" data-tip="n⁺ substrate: low-resistance path to the drain contact."/>
+      <text class="rlw" x="160" y="304" text-anchor="middle">n⁺ substrate</text>
+      <rect class="metal" x="10" y="316" width="300" height="22" data-tip="Drain metal (D) on the back of the die."/>
+      <text class="rl" x="160" y="332" text-anchor="middle" font-weight="600">Drain (D)</text>
+      <path class="metal" d="M10 24H310V100H248V56H72V100H10Z" data-tip="Source metal (S): contacts the n⁺ sources and p-body, and covers the gate. Gate-to-source-metal capacitance, through the interlayer oxide, is part of Cgs."/>
+      <text class="rl" x="160" y="44" text-anchor="middle" font-weight="600">Source metal (S)</text>
+      <rect class="ox" x="72" y="56" width="176" height="44" data-tip="Interlayer oxide: insulates the gate from the source metal above it."/>
+      <rect class="ox" x="80" y="94" width="160" height="6" data-tip="Gate oxide (SiO₂), tens of nanometres thick, drawn much thicker here. No charge crosses it: Cgs and Cgd are oxide capacitors."/>
+      <rect class="poly" x="86" y="66" width="148" height="28" rx="2" data-tip="Gate electrode (G), heavily doped polysilicon. Its charge sits on the face nearest the oxide."/>
+      <text class="rlw" x="160" y="85" text-anchor="middle">Gate (G)</text>
+      <g id="xsGq"></g>
+      <g class="hlg hl-cgs" id="hlCgs" data-tip="Cgs: gate over the n⁺ source and the p-body channel region (thin oxide), plus gate to source metal (interlayer oxide). Largest of the three, nearly constant.">
+        <rect class="halo" x="84" y="90" width="48" height="14" rx="3"/><rect class="halo" x="188" y="90" width="48" height="14" rx="3"/><rect class="halo" x="84" y="58" width="152" height="10" rx="3"/>
+        <rect class="hl" x="84" y="90" width="48" height="14" rx="3"/><rect class="hl" x="188" y="90" width="48" height="14" rx="3"/><rect class="hl" x="84" y="58" width="152" height="10" rx="3"/>
+        <text x="96" y="135" class="tb" text-anchor="middle">Cgs</text>
+      </g>
+      <g class="hlg hl-cgd sel" id="hlCgd" data-tip="Cgd: gate over the n⁻ drift (JFET) region between the p-wells, through the gate oxide. Couples the drain swing into the gate.">
+        <rect class="halo" x="130" y="90" width="60" height="14" rx="3"/>
+        <rect class="hl" x="130" y="90" width="60" height="14" rx="3"/>
+        <path class="hl" d="M160 104V118" />
+        <text x="160" y="133" class="tb" text-anchor="middle">Cgd</text>
+      </g>
+      <g class="hlg hl-cds" id="hlCds" data-tip="Cds: depletion capacitance of the p-body to n⁻ drift junction (the body diode). Falls as Vds widens the depletion region.">
+        <path class="halo" d="M132 100C132 150 112 172 70 172H10M188 100C188 150 208 172 250 172H310"/>
+        <path class="hl" d="M132 100C132 150 112 172 70 172H10M188 100C188 150 208 172 250 172H310"/>
+        <text x="66" y="196" class="tb" text-anchor="middle">Cds</text>
+      </g>
+    </svg>
+    <div class="xs-vals">
+      <div data-tip="Gate-to-source voltage. Above Vth the channel forms.">V<sub>gs</sub><b id="xsVgs">10.0 V</b></div>
+      <div data-tip="Drain-to-source voltage. It sets the depletion width of the body junction.">V<sub>ds</sub><b id="xsVds">24.0 V</b></div>
+      <div data-tip="Gate-to-drain voltage, V(G) − V(D). Below 0 V the drift surface under the gate depletes; above 0 V it accumulates electrons.">V<sub>gd</sub><b id="xsVgd">−14.0 V</b></div>
+    </div>
+    <p class="small muted" id="xsNote" style="margin:8px 0 0">Live state of the Cgd lab. The gate oxide is drawn far thicker than it is.</p>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--nsi);border:1px solid var(--line)"></i>n-type</span>
+      <span><i class="sw" style="background:var(--psi);border:1px solid var(--line)"></i>p-type</span>
+      <span><i class="sw" style="background:var(--oxide);border:1px solid var(--line)"></i>oxide</span>
+      <span><i class="sw" style="background:var(--dep);border:1px solid var(--line)"></i>depletion</span>
+      <span><i class="sw" style="background:var(--neg)"></i>electron layer</span>
+    </div>
+  </div>
+</section>
+
+<!-- CENTRE -->
+<section class="c-mid">
+
+<!-- ===== Cgd lab ===== -->
+<style>
+#labSvg{display:block;width:100%;min-width:600px;height:auto}
+#labSvg .oxide{fill:var(--oxide)}
+#labSvg .gplate{fill:var(--poly)}#labSvg .dplate{fill:var(--metal)}
+#labSvg .nsiB{fill:var(--nsi)}
+#labSvg .depR{fill:var(--dep);stroke:var(--line);stroke-dasharray:3 3}
+#labSvg .fld{fill:none;stroke:var(--cgd);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#labSvg .disp{fill:none;stroke:var(--cgd);stroke-width:2.4;stroke-dasharray:7 6}
+#labSvg .arr{fill:none;stroke:var(--acc);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#labSvg .bracket{fill:none;stroke:var(--ink2);stroke-width:1.5}
+#labSvg .flowdot{transition:none}
+.flow .q{transition:none}
+#labSvg .fb rect{fill:var(--cgd)}#labSvg .fb text{fill:#fff;font-weight:600;font-size:12px}
+#labSvg .drv.off{opacity:.35}
+.roll{background:var(--scope);border-radius:10px;margin-top:10px;overflow:hidden}
+#roll{display:block;width:100%;min-width:600px;height:auto}
+#roll text{fill:#c9d1e6;font-size:11.5px}
+#roll .gl{stroke:#26304d;stroke-width:1}
+#roll .zl{stroke:#3a4670;stroke-width:1}
+#roll polyline{fill:none;stroke-width:2;stroke-linejoin:round}
+</style>
+<div class="view" data-view="lab">
+  <div class="card">
+    <div class="head">
+      <h2>Gate-to-drain capacitance, C<sub>gd</sub></h2>
+      <span class="badge" data-tip="Idealised: Cgd is treated as two plates and the MOSFET channel current is ignored, so you can watch the capacitor alone. The Buck converter section adds the channel.">Idealised model</span>
+      <span class="badge" id="labModelBadge" data-tip="Constant-capacitance mode: Cgd does not change with voltage. Switch to Advanced to use the voltage-dependent model.">Constant C<sub>gd</sub></span>
+      <span class="badge warn" id="labPaused" hidden>Paused</span>
+    </div>
+    <div class="stage wide">
+      <svg id="labSvg" viewBox="0 0 760 430" role="img" aria-label="Circuit for the Cgd lab: a gate driver feeds the gate plate of Cgd through a resistor and a switch; an optional Cgs goes from the gate to ground; the drain plate connects to a drain voltage source; animated charges, field arrows and current arrows show what Cgd stores.">
+        <rect id="labOxide" class="oxide" x="312" y="100" width="136" height="200" data-tip="Gate oxide (SiO₂), the insulator of Cgd. The electric field lives here. No charge crosses it."/>
+        <path class="wire" d="M80 400H650"/>
+        <text class="ts" x="365" y="422" text-anchor="middle">Ground: 0 V reference, the source terminal. V(G) and V(D) are measured to this.</text>
+        <g class="drv" id="drvGroup" data-tip="Gate driver: an ideal voltage source behind Rg. When connected it holds the gate near its setpoint by supplying or absorbing whatever charge is needed.">
+          <path class="wire" d="M80 276V200H104"/>
+          <circle class="src" cx="80" cy="300" r="24"/>
+          <path class="wire thin" d="M74 290H86M80 284V296M74 311H86"/>
+          <path class="wire" d="M80 324V400"/>
+          <path class="wire" d="M104 200l4-7 8 14 8-14 8 14 8-14 8 14 4-7"/>
+          <path class="wire" d="M152 200H172"/>
+          <text class="t" x="110" y="321">Gate driver</text>
+          <text class="tv" x="110" y="270">V<tspan baseline-shift="sub" font-size="9">drv</tspan> <tspan id="tVdrv">10.0 V</tspan></text>
+          <text class="t" x="128" y="184" text-anchor="middle">R<tspan baseline-shift="sub" font-size="9">g</tspan> <tspan id="tRg">1.0 Ω</tspan></text>
+        </g>
+        <g data-tip="Driver switch. Open it to disconnect the driver: the gate then floats, with no path for charge to enter or leave.">
+          <circle class="node" cx="172" cy="200" r="3.2"/>
+          <path id="swBlade" class="wire" d="M172 200L211 200"/>
+          <circle class="hollow" cx="213" cy="200" r="3.2"/>
+          <rect x="166" y="178" width="54" height="34" fill="transparent"/>
+        </g>
+        <path class="wire" d="M216 200H300"/>
+        <g id="cgsBranch" class="ghost" data-tip="Cgs, gate to source. Off by default so the lab shows Cgd alone; switch it on in the controls (or in experiment C).">
+          <path class="wire" d="M262 200V292"/>
+          <path class="plate" d="M224 292H300M224 305H300"/>
+          <path class="wire" d="M262 305V400"/>
+          <text class="tb" x="216" y="300" text-anchor="end" fill="var(--cgs)" style="fill:var(--cgs)">C<tspan baseline-shift="sub" font-size="9">gs</tspan></text>
+          <text class="tv" id="tQgs" x="216" y="316" text-anchor="end">off</text>
+          <g id="qS"></g>
+        </g>
+        <circle class="node" cx="262" cy="200" r="4.2"/>
+        <text class="tb" x="270" y="216">G</text>
+        <rect id="gPlate" class="gplate" x="300" y="100" width="12" height="200" rx="2" data-tip="Gate electrode: the gate-side plate of Cgd."/>
+        <rect id="dPlate" class="dplate" x="448" y="100" width="12" height="200" rx="2" data-tip="Drain-side plate (idealised). In the real device this is the n⁻ drift silicon under the gate: switch Advanced → Semiconductor view."/>
+        <g id="siBlock" hidden data-tip="n⁻ drift silicon under the gate. Positive drain-side charge here is fixed donor ions left behind as electrons are pushed away (depletion). Negative charge is accumulated electrons.">
+          <rect class="nsiB" x="448" y="100" width="92" height="200"/>
+          <rect id="siDep" class="depR" x="448" y="100" width="0" height="200"/>
+          <text class="ts" x="494" y="292" text-anchor="middle">n⁻ silicon</text>
+        </g>
+        <path id="dWire" class="wire" d="M460 200H650V276"/>
+        <circle class="node" cx="580" cy="200" r="4.2"/>
+        <text class="tb" x="588" y="216">D</text>
+        <g data-tip="Drain voltage source: stands in for the power circuit that sets the drain voltage. It slews at a finite dV/dt, so you can watch the transition.">
+          <circle class="src" cx="650" cy="300" r="24"/>
+          <path class="wire thin" d="M644 290H656M650 284V296M644 311H656"/>
+          <path class="wire" d="M650 324V400"/>
+          <text class="t" x="682" y="296">Drain</text><text class="t" x="682" y="312">circuit</text>
+        </g>
+        <path class="bracket" d="M306 62V52H454V62"/>
+        <text class="tb" x="298" y="50" text-anchor="middle">+</text><text class="tb" x="462" y="50" text-anchor="middle">−</text>
+        <text class="tv" x="380" y="40" text-anchor="middle" data-tip="Voltage across Cgd. Reference polarity: + at the gate, − at the drain. A negative value means the drain is above the gate.">V<tspan baseline-shift="sub" font-size="9">gd</tspan> = V(G) − V(D) = <tspan id="tVgd">−14.00 V</tspan></text>
+        <text class="ts" x="306" y="90" text-anchor="middle">gate</text><text class="ts" x="380" y="90" text-anchor="middle">oxide</text><text class="ts" x="454" y="90" text-anchor="middle" id="tDside">drain side</text>
+        <g id="fieldG" data-tip="Electric field in the oxide. It points from the positive plate to the negative plate; its strength follows the stored charge."></g>
+        <g id="dispG" opacity="0" data-tip="Displacement current: the changing electric field inside the insulator, ε·dE/dt. It equals the current in the wires, but no charge crosses the oxide.">
+          <path id="dispPath" class="disp" d="M334 200H426"/>
+          <path id="dispHead" class="fld" d="M418 193L428 200L418 207"/>
+          <text class="ts" x="380" y="219" text-anchor="middle">displacement</text><text class="ts" x="380" y="232" text-anchor="middle">current</text>
+        </g>
+        <g id="qG"></g><g id="qD"></g>
+        <g id="flowG"></g>
+        <text class="tv" x="300" y="324">Q<tspan baseline-shift="sub" font-size="9">g</tspan> <tspan id="tQg">−1.400 nC</tspan></text>
+        <text class="tv" x="448" y="324">Q<tspan baseline-shift="sub" font-size="9">d</tspan> <tspan id="tQd">+1.400 nC</tspan></text>
+        <g data-tip="Gate voltage measured to ground (the source). Not the same thing as Vgd.">
+          <rect class="tagbg" x="198" y="140" width="112" height="24" rx="6"/>
+          <text class="tv" id="tVG" x="254" y="157" text-anchor="middle">V(G) 10.00 V</text>
+        </g>
+        <g data-tip="Drain voltage measured to ground (the source).">
+          <rect class="tagbg" x="524" y="140" width="112" height="24" rx="6"/>
+          <text class="tv" id="tVD" x="580" y="157" text-anchor="middle">V(D) 24.00 V</text>
+        </g>
+        <g id="igArrow" transform="translate(240 200)"><path class="arr" d="M-11 0H10M3-6L10 0L3 6"/></g>
+        <text class="tv" x="240" y="190" text-anchor="middle" data-tip="Gate current Ig, positive into the gate. The arrow shows the actual direction of conventional current.">I<tspan baseline-shift="sub" font-size="9">g</tspan> <tspan id="tIg">0</tspan></text>
+        <g id="idArrow" transform="translate(520 200)"><path class="arr" d="M-11 0H10M3-6L10 0L3 6"/></g>
+        <text class="tv" x="520" y="190" text-anchor="middle" data-tip="Current in the drain wire caused by Cgd, positive flowing away from the capacitor toward the drain circuit.">I(D) <tspan id="tId">0</tspan></text>
+        <g id="floatBadge" class="fb" hidden data-tip="Floating gate: the driver is disconnected, so no charge can enter or leave the gate node. Its voltage is set by charge conservation alone.">
+          <rect x="176" y="106" width="156" height="24" rx="12"/>
+          <text x="254" y="122" text-anchor="middle">Floating: charge locked</text>
+        </g>
+        <text class="ts" id="tUnit" x="742" y="40" text-anchor="end">each symbol = 0.1 nC</text>
+      </svg>
+    </div>
+    <div class="roll wide" data-tip="Roll-mode trace of the last 40 ns of simulated time, in slow motion. Compare Ig with the slope of V(D).">
+      <svg id="roll" viewBox="0 0 760 186" role="img" aria-label="Scrolling trace of gate voltage, drain voltage, Vgd, gate current and Cgd current over the last 40 nanoseconds.">
+        <text x="12" y="16">Last 40 ns, simulated time</text>
+        <path class="gl" d="M56 26H700M56 66H700M56 106H700M56 128H700M56 176H700"/>
+        <path class="zl" d="M56 66H700M56 152H700"/>
+        <text x="50" y="30" text-anchor="end">+40</text><text x="50" y="70" text-anchor="end">0 V</text><text x="50" y="110" text-anchor="end">−40</text>
+        <text x="50" y="132" text-anchor="end" id="rollTop">+0.2</text><text x="50" y="156" text-anchor="end">0 A</text><text x="50" y="180" text-anchor="end" id="rollBot">−0.2</text>
+        <polyline id="rollVgd" stroke="#9887ef"/><polyline id="rollVD" stroke="#0aac23"/><polyline id="rollVG" stroke="#d28e05"/>
+        <polyline id="rollIc" stroke="#e76624"/><polyline id="rollIg" stroke="#338ced"/>
+        <text x="706" y="46" fill="#d28e05" style="fill:#d28e05" id="rlVG">V(G)</text>
+        <text x="706" y="62" fill="#0aac23" style="fill:#0aac23" id="rlVD">V(D)</text>
+        <text x="706" y="78" fill="#9887ef" style="fill:#9887ef" id="rlVgd">Vgd</text>
+        <text x="706" y="146" fill="#338ced" style="fill:#338ced">Ig</text>
+        <text x="706" y="162" fill="#e76624" style="fill:#e76624">I(Cgd)</text>
+      </svg>
+    </div>
+    <figcaption>Idealised C<sub>gd</sub>: the gate electrode and the drain-side silicon act as two plates with the gate oxide between them. The ± symbols show only the incremental charge C<sub>gd</sub> stores, equal and opposite on the two sides. Moving dots show charge flowing in the wires. Nothing crosses the oxide: there the current continues as a changing electric field.</figcaption>
+  </div>
+
+<style>
+.eqs{display:grid;gap:8px}
+.eq{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:baseline;padding:9px 12px;border-radius:9px;background:var(--zone);border:1px solid transparent}
+.eq:hover{border-color:var(--line)}
+.eq .f{font-family:"Space Grotesk",Inter,sans-serif;font-size:18px;font-weight:600}
+.eq .n{font-variant-numeric:tabular-nums;font-size:15px;color:var(--ink);text-align:right}
+.eq .x{grid-column:1/-1;font-size:13.5px;color:var(--ink2)}
+.eq.dim{opacity:.45}
+.vars{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px;margin:10px 0 0}
+.vars dt{font-weight:600;font-family:"Space Grotesk",Inter,sans-serif}
+.vars dd{margin:0;color:var(--ink2)}
+details summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
+</style>
+  <div class="card">
+    <div class="head"><h2>The equations, live</h2><span class="badge" id="eqMode">constant C<sub>gd</sub></span></div>
+    <div class="eqs">
+      <div class="eq" data-tip="Vgd is a difference of two ground-referenced voltages. Its sign tells you which side of the oxide is higher.">
+        <div class="f">V<sub>gd</sub> = V(G) − V(D)</div><div class="n" id="eqVgd"></div>
+        <div class="x">Voltage across C<sub>gd</sub>, positive when the gate is above the drain.</div>
+      </div>
+      <div class="eq" data-tip="Charge on the gate side of Cgd. For a constant capacitor it is simply C times V; for a voltage-dependent one it is the area under the C–V curve.">
+        <div class="f" id="eqQgF">Q<sub>g</sub> = C<sub>gd</sub> × V<sub>gd</sub></div><div class="n" id="eqQg"></div>
+        <div class="x" id="eqQgX">Gate-side incremental charge, counted from zero at V<sub>gd</sub> = 0.</div>
+      </div>
+      <div class="eq" data-tip="A capacitor always holds equal and opposite charge on its two sides: whatever arrives on the gate side is matched by charge leaving the drain side.">
+        <div class="f">Q<sub>d</sub> = −Q<sub>g</sub></div><div class="n" id="eqQd"></div>
+        <div class="x">Drain-side incremental charge: same size, opposite sign.</div>
+      </div>
+      <div class="eq" id="eqIgRow" data-tip="With the gate held still, the only way Cgd's charge can change is through the drain moving, and the driver must supply exactly that charge. The minus sign: a falling drain pulls current into the gate.">
+        <div class="f">I<sub>g</sub> = −C<sub>gd</sub> × dV(D)/dt</div><div class="n" id="eqIg"></div>
+        <div class="x">Gate current needed to hold V(G) constant while the drain moves. Right: the value predicted from the present dV(D)/dt, and the simulated gate current.</div>
+      </div>
+      <div class="eq" id="eqDispRow" data-tip="The current through a capacitor is the rate of change of its charge. In the oxide this current is displacement current, not moving charge.">
+        <div class="f">i<sub>Cgd</sub> = dQ<sub>g</sub>/dt = C<sub>gd</sub> × dV<sub>gd</sub>/dt</div><div class="n" id="eqDisp"></div>
+        <div class="x">Current through C<sub>gd</sub>, gate to drain. It flows in the wires as conduction current and across the oxide as displacement current.</div>
+      </div>
+      <div class="eq" id="eqFloatRow" data-tip="An isolated gate node cannot gain or lose charge. When the drain moves, the gate moves by the capacitive divider ratio.">
+        <div class="f">ΔV(G) = ΔV(D) × C<sub>gd</sub> / (C<sub>gs</sub> + C<sub>gd</sub>)</div><div class="n" id="eqFloat"></div>
+        <div class="x">Floating gate: total gate-node charge C<sub>gs</sub>·V(G) + Q<sub>g</sub> stays constant. Applies only while the driver is disconnected.</div>
+      </div>
+    </div>
+    <details>
+      <summary>What every symbol means</summary>
+      <dl class="vars">
+        <dt>V(G)</dt><dd>Gate voltage measured to ground (the source). In this lab, equal to V<sub>gs</sub>.</dd>
+        <dt>V(D)</dt><dd>Drain voltage measured to ground (the source), V<sub>ds</sub>.</dd>
+        <dt>V<sub>gd</sub></dt><dd>Voltage across C<sub>gd</sub>, V(G) − V(D). Positive when the gate is above the drain.</dd>
+        <dt>V<sub>drv</sub></dt><dd>Gate driver setpoint, to ground.</dd>
+        <dt>C<sub>gd</sub></dt><dd>Gate-to-drain capacitance. In the voltage-dependent model, C<sub>gd</sub> = dQ<sub>g</sub>/dV<sub>gd</sub> at the present bias.</dd>
+        <dt>C<sub>gs</sub></dt><dd>Gate-to-source capacitance (optional here).</dd>
+        <dt>Q<sub>g</sub>, Q<sub>d</sub></dt><dd>Incremental charge on the gate and drain sides of C<sub>gd</sub>, zero when V<sub>gd</sub> = 0. Not the total charge in the silicon.</dd>
+        <dt>I<sub>g</sub></dt><dd>Current from the driver into the gate (conventional current; positive into the gate).</dd>
+        <dt>i<sub>Cgd</sub></dt><dd>Current through C<sub>gd</sub>, positive from gate to drain.</dd>
+        <dt>dV(D)/dt</dt><dd>Rate of change of the drain voltage, in V/ns.</dd>
+        <dt>R<sub>g</sub></dt><dd>Driver output resistance plus gate resistance.</dd>
+      </dl>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-bottom:10px">Three distinctions worth keeping</h2>
+    <div class="eqs">
+      <div class="eq"><div class="x" style="grid-column:1/-1;color:var(--ink)"><b>Conduction vs displacement current.</b> In the wires and the driver, current is conduction: electrons drift through metal. Inside the oxide nothing moves; the electric field grows or shrinks, and ε·dE/dt carries the same amperes across the gap. A capacitor “passes” current while its charge changes, yet no electron crosses it.</div></div>
+      <div class="eq"><div class="x" style="grid-column:1/-1;color:var(--ink)"><b>Incremental vs total charge.</b> The symbols are only the charge C<sub>gd</sub> adds as V<sub>gd</sub> moves away from 0 V. The silicon already holds vast numbers of electrons and donor ions that cancel each other; they are not drawn. On the drain side, positive charge is mostly exposed donor ions in a depletion layer, and negative charge is accumulated electrons.</div></div>
+      <div class="eq"><div class="x" style="grid-column:1/-1;color:var(--ink)"><b>Ground-referenced vs across the capacitor.</b> V(G) and V(D) are measured to ground. V<sub>gd</sub> is their difference. A gate at +10 V can still sit 14 V below its drain.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Capacitance comparison ===== -->
+<style>
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tabs button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600}
+.tabs button[aria-selected=true]{color:#fff;border-color:transparent}
+.tabs button[data-tab=cgs][aria-selected=true]{background:var(--cgs)}
+.tabs button[data-tab=cgd][aria-selected=true]{background:var(--cgd)}
+.tabs button[data-tab=cds][aria-selected=true]{background:var(--cds)}
+#capSvg{display:block;width:100%;min-width:520px;height:auto}
+#capSvg .cg .plate{transition:stroke .2s}
+#capSvg .cg.sel .plate{stroke-width:6}
+#capSvg #cgCgs.sel .plate{stroke:var(--cgs)}#capSvg #cgCgd.sel .plate{stroke:var(--cgd)}#capSvg #cgCds.sel .plate{stroke:var(--cds)}
+#capSvg .halo{opacity:0;transition:opacity .2s}
+#capSvg .cg.sel .halo{opacity:.16}
+.tp{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.tp div{background:var(--zone);border-radius:9px;padding:10px 12px;font-size:14.5px}
+.tp b{display:block;font-family:"Space Grotesk",Inter,sans-serif;font-size:15px;margin-bottom:3px}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;font-size:14.5px;align-items:baseline}
+.kv>span:nth-of-type(even){font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
+.kv i.sep{display:block}
+.kv .sep{grid-column:1/-1;height:1px;background:var(--line);margin:4px 0}
+.big3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 10px}
+.big3 div{background:var(--zone);border-radius:9px;padding:8px 10px;font-size:13px;color:var(--ink2)}
+.big3 b{display:block;font-size:18px;white-space:nowrap;color:var(--ink);font-family:"Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.big3 i{font-style:normal;display:block;font-size:12.5px}
+</style>
+<div class="view" data-view="caps" hidden>
+  <div class="card">
+    <div class="head"><h2>Three capacitances, one transistor</h2><span class="badge" id="capModelBadge">Constant model</span></div>
+    <div class="tabs" role="tablist" aria-label="Capacitance" id="capTabs">
+      <button type="button" role="tab" data-tab="cgs" aria-selected="false" aria-controls="tab-cgs">C<sub>gs</sub> gate–source</button>
+      <button type="button" role="tab" data-tab="cgd" aria-selected="true" aria-controls="tab-cgd">C<sub>gd</sub> gate–drain</button>
+      <button type="button" role="tab" data-tab="cds" aria-selected="false" aria-controls="tab-cds">C<sub>ds</sub> drain–source</button>
+    </div>
+    <div class="stage wide">
+      <svg id="capSvg" viewBox="0 0 640 400" role="img" aria-label="MOSFET symbol with its three terminal capacitances drawn outside it: Cgd from gate to drain, Cgs from gate to source and Cds from drain to source, each showing its stored charge.">
+        <rect x="0" y="0" width="640" height="400" fill="transparent"/>
+        <path class="wire" d="M44 200H300M130 200V60H204M130 200V340H204M268 60H360M268 340H360"/>
+        <circle class="hollow" cx="40" cy="200" r="5"/><text class="tb" x="28" y="205" text-anchor="end">G</text>
+        <circle class="node" cx="130" cy="200" r="4"/>
+        <g data-tip="N-channel enhancement MOSFET. The capacitances drawn outside it are physically inside the device.">
+          <path class="wire" d="M300 168V232"/>
+          <path class="wire" d="M314 162V182M314 190V210M314 218V238"/>
+          <path class="wire" d="M314 172H360V40M314 228H360V362M314 200H360V228"/>
+          <path class="node" d="M318 200l10-6v12z"/>
+        </g>
+        <circle class="hollow" cx="360" cy="34" r="5"/><text class="tb" x="372" y="39">D</text>
+        <circle class="hollow" cx="360" cy="366" r="5"/><text class="tb" x="372" y="371">S</text>
+        <circle class="node" cx="360" cy="60" r="4"/><circle class="node" cx="360" cy="340" r="4"/>
+        <path class="wire" d="M360 60H520V166M520 234V340H360"/>
+        <g class="cg" id="cgCgd" data-tip="Cgd: gate oxide over the drift region. Couples drain movement into the gate.">
+          <rect class="halo" x="190" y="12" width="92" height="96" rx="10" fill="var(--cgd)"/>
+          <path class="plate" d="M204 22V98M268 22V98"/>
+          <text class="tb" x="236" y="122" text-anchor="middle" style="fill:var(--cgd)">C<tspan baseline-shift="sub" font-size="9">gd</tspan></text>
+          <g id="cqGd"></g>
+        </g>
+        <g class="cg" id="cgCgs" data-tip="Cgs: gate oxide over the source and channel, plus gate to source metal.">
+          <rect class="halo" x="190" y="292" width="92" height="96" rx="10" fill="var(--cgs)"/>
+          <path class="plate" d="M204 302V378M268 302V378"/>
+          <text class="tb" x="236" y="290" text-anchor="middle" style="fill:var(--cgs)">C<tspan baseline-shift="sub" font-size="9">gs</tspan></text>
+          <g id="cqGs"></g>
+        </g>
+        <g class="cg" id="cgCds" data-tip="Cds: the body-diode junction capacitance between drain and source.">
+          <rect class="halo" x="456" y="152" width="128" height="96" rx="10" fill="var(--cds)"/>
+          <path class="plate" d="M466 166H574M466 234H574"/>
+          <text class="tb" x="580" y="205" style="fill:var(--cds)">C<tspan baseline-shift="sub" font-size="9">ds</tspan></text>
+          <g id="cqDs"></g>
+        </g>
+        <text class="tv" x="44" y="232">V<tspan baseline-shift="sub" font-size="9">gs</tspan> <tspan id="cVgs">0.0 V</tspan></text>
+        <text class="tv" x="400" y="39">V<tspan baseline-shift="sub" font-size="9">ds</tspan> <tspan id="cVds">24.0 V</tspan></text>
+        <text class="ts" x="400" y="371">0 V reference</text>
+        <text class="tv" id="cQgd" x="236" y="140" text-anchor="middle"></text>
+        <text class="tv" id="cQgs" x="236" y="272" text-anchor="middle"></text>
+        <text class="tv" id="cQds" x="580" y="224"></text>
+        <text class="ts" id="cVgd" x="236" y="156" text-anchor="middle"></text>
+        <text class="ts" x="630" y="392" text-anchor="end">each symbol = 1 nC</text>
+      </svg>
+    </div>
+    <div id="tab-cgs" role="tabpanel" class="tp" hidden>
+      <div><b>Physical origin</b>The gate electrode over the n⁺ source edge and over the p-body channel region, through thin gate oxide, plus the gate to the source metal through the thicker interlayer oxide. Mostly oxide, so nearly constant with voltage. The largest of the three.</div>
+      <div><b>Charge distribution</b>Positive V<sub>gs</sub> puts + charge on the gate. The matching − charge sits in the n⁺ source and source metal and, above V<sub>th</sub>, in the channel electrons, which come from the source.</div>
+      <div><b>Role in switching</b>Sets the turn-on delay (charging C<sub>gs</sub> to V<sub>th</sub>) and the current-rise time (V<sub>th</sub> up to the plateau). With R<sub>g</sub> it forms the gate time constant. Its share of gate charge is Q<sub>gs</sub>.</div>
+    </div>
+    <div id="tab-cgd" role="tabpanel" class="tp">
+      <div><b>Physical origin</b>The gate over the n⁻ drift (JFET) region between the p-wells, through the gate oxide. The silicon below adds a depletion capacitance in series, so C<sub>gd</sub> falls steeply once the drain rises above the gate, and is largest when the gate is above the drain.</div>
+      <div><b>Charge distribution</b>Q<sub>g</sub> = ∫C<sub>gd</sub> dV<sub>gd</sub> on the gate side; an equal and opposite charge in the silicon: accumulated electrons when the gate is above the drain, exposed donor ions when the drain is above the gate.</div>
+      <div><b>Role in switching</b>Couples the drain swing into the gate. During the drain transition almost all the driver current goes into C<sub>gd</sub> (the Miller plateau); its charge Q<sub>gd</sub> sets the voltage transition time, and so much of the switching loss. A fast dV/dt can also push an off gate above V<sub>th</sub>.</div>
+    </div>
+    <div id="tab-cds" role="tabpanel" class="tp" hidden>
+      <div><b>Physical origin</b>The depletion capacitance of the p-body to n⁻ drift junction (the body diode), plus edge-termination contributions. Falls roughly as 1/√V<sub>ds</sub>.</div>
+      <div><b>Charge distribution</b>Exposed donor ions (+) on the n side and acceptor ions (−) on the p side of the junction. The layer widens, and stores more charge, as V<sub>ds</sub> rises.</div>
+      <div><b>Role in switching</b>Part of C<sub>oss</sub> = C<sub>ds</sub> + C<sub>gd</sub>, which the load current or the channel must charge or discharge at every edge. Its stored energy is lost at hard turn-on; soft-switching converters recycle it. It does not load the gate driver directly.</div>
+    </div>
+  </div>
+  <div class="card">
+    <h2 style="margin-bottom:6px">Capacitance is not gate charge</h2>
+    <div class="tp">
+      <div><b>Capacitance</b>A small-signal ratio, dQ/dV, at one bias point. Datasheets measure C<sub>iss</sub>, C<sub>oss</sub> and C<sub>rss</sub> at V<sub>gs</sub> = 0 with a small AC signal (often 1 MHz), across a range of V<sub>ds</sub>.</div>
+      <div><b>Gate charge</b>The total charge Q<sub>g</sub> the driver must deliver to switch the device in a real circuit, with the drain swinging and current flowing. It includes Q<sub>gs</sub>, the Miller charge Q<sub>gd</sub> and the charge to finish at the drive voltage. Size drivers from it: average gate current Q<sub>g</sub>·f<sub>sw</sub>, drive power Q<sub>g</sub>·V<sub>drv</sub>·f<sub>sw</sub>.</div>
+      <div id="qgCalc"><b>For this device</b>…</div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Buck converter ===== -->
+<style>
+#buckSvg{display:block;width:100%;min-width:620px;height:auto}
+#buckSvg .par{stroke-dasharray:4 3}
+#buckSvg .chan{stroke:var(--ink);transition:stroke .15s}
+#buckSvg .chan.on{stroke:var(--neg)}
+#buckSvg .drvbox{fill:var(--panel);stroke:var(--ink);stroke-width:1.6}
+#buckSvg .glow{fill:var(--cgd);opacity:0}
+.statebar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:10px 0 0;font-size:14.5px}
+.statebar b{font-family:"Space Grotesk",Inter,sans-serif}
+.pill{display:inline-block;padding:3px 11px;border-radius:999px;font-weight:700;font-size:13px;background:var(--zone);border:1px solid var(--line)}
+.pill.on{background:var(--neg);color:#fff;border-color:transparent}
+.scope{background:var(--scope);color:#dfe5f4;border-radius:12px;padding:10px 10px 12px}
+.scope .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;font-size:13.5px}
+.scope .bar label{display:flex;align-items:center;gap:6px}
+.scope select,.scope .sbtn{min-height:40px;background:#141b33;color:#e8ecf8;border:1px solid #2f3a62;border-radius:8px;padding:0 10px;font-size:14px}
+.scope .sbtn{cursor:pointer;font-weight:600}
+.scope .bar input[type=range]{width:120px}
+.sstrip{position:relative;height:150px;border-top:1px solid #1f2847}
+.sstrip.h-s{height:118px}
+.sstrip canvas{position:absolute;inset:0}
+.sstrip .cur{position:absolute;top:0;bottom:0;width:0;border-left:1.5px solid #ffffff;opacity:.85;pointer-events:none}
+.sstrip .slab{position:absolute;left:66px;top:0;font-size:12px;color:#93a0c4;pointer-events:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border-radius:999px;border:1px solid #2f3a62;background:#121933;color:#e8ecf8;font-size:13px;cursor:pointer}
+.chip i{width:16px;height:3px;border-radius:2px;display:inline-block}
+.chip[aria-pressed=false]{opacity:.45}
+.sread{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:6px;margin-top:8px}
+.sread div{background:#121933;border-radius:8px;padding:5px 9px;font-size:12.5px;color:#9aa6c8;border-left:3px solid #2f3a62}
+.sread b{display:block;color:#f1f4fb;font-size:15px;font-variant-numeric:tabular-nums}
+.shint{font-size:12.5px;color:#93a0c4;margin-top:6px}
+</style>
+<div class="view" data-view="buck" hidden>
+  <div class="card">
+    <div class="head">
+      <h2>Buck converter, high-side switch</h2>
+      <span class="badge" data-tip="Simplified: ideal input supply, no stray inductance (so no ringing), freewheel diode without reverse recovery, square-law channel. The inductor current is held constant during a single edge.">Simplified circuit</span>
+      <span class="badge warn" id="buckPaused" hidden>Paused</span>
+    </div>
+    <div class="stage wide">
+      <svg id="buckSvg" viewBox="0 0 760 372" role="img" aria-label="Buck converter schematic: input supply, high-side N-channel MOSFET with its gate driver referenced to the switch node, freewheel diode, inductor, output capacitor and load. The MOSFET's Cgd, Cgs and Cds are drawn dashed.">
+        <path class="wire" d="M80 176V60H360V108M80 224V340H650M360 164V200H430M510 200H650V230M650 290V340M560 200V250M560 262V340M360 200V252M360 278V340"/>
+        <g data-tip="DC input supply, Vin.">
+          <circle class="src" cx="80" cy="200" r="24"/>
+          <path class="wire thin" d="M74 190H86M80 184V196M74 211H86"/>
+          <text class="tv" id="bVin" x="48" y="204" text-anchor="end">24 V</text>
+        </g>
+        <g data-tip="High-side N-channel MOSFET. Drain to Vin, source to the switch node. Its gate is driven relative to its own source.">
+          <path class="wire" d="M330 106V164"/>
+          <path class="wire chan" id="bChan" d="M342 100V116M342 127V143M342 154V170"/>
+          <path class="wire" d="M342 108H360M342 162H360M342 135H360V162"/>
+          <path class="node" d="M345 135l9-5v10z"/>
+          <text class="tb" x="408" y="104">Q1</text>
+        </g>
+        <g data-tip="High-side gate driver, powered from a bootstrap capacitor that rides on the switch node. Its output swings between SW and SW + Vdrv, so it drives Vgs, not V(G) to ground.">
+          <rect class="drvbox" x="176" y="112" width="70" height="46" rx="6"/>
+          <text class="t" x="211" y="132" text-anchor="middle">HS</text><text class="t" x="211" y="148" text-anchor="middle">driver</text>
+          <path class="wire" d="M246 135H254M211 158V200H360M211 112V96H150V146M150 156V200H211M140 146H160M140 156H160"/>
+          <text class="ts" x="146" y="90">bootstrap</text>
+          <path class="wire" d="M110 135H176"/>
+          <path class="wire thin" d="M116 141V129H126V141H136V129"/>
+          <text class="ts" x="112" y="122">PWM</text>
+        </g>
+        <path class="wire" d="M254 135l3-6 6 12 6-12 6 12 6-12 6 12 3-6"/>
+        <text class="t" x="270" y="122" text-anchor="middle">R<tspan baseline-shift="sub" font-size="9">g</tspan></text>
+        <path class="wire" d="M290 135H330"/>
+        <g id="bPar" data-tip="The MOSFET's internal capacitances, drawn outside the symbol.">
+          <rect id="bCgdGlow" class="glow" x="296" y="68" width="32" height="34" rx="6"/>
+          <path class="wire thin par" d="M312 135V92M312 84V74H360"/>
+          <path class="plate" style="stroke:var(--cgd);stroke-width:3" d="M302 92H322M302 84H322"/>
+          <text class="ts" x="298" y="72" text-anchor="end" style="fill:var(--cgd);font-weight:600">C<tspan baseline-shift="sub" font-size="8">gd</tspan></text>
+          <path class="wire thin par" d="M318 135V172M318 180V190H360"/>
+          <path class="plate" style="stroke:var(--cgs);stroke-width:3" d="M308 172H328M308 180H328"/>
+          <text class="ts" x="304" y="186" text-anchor="end" style="fill:var(--cgs);font-weight:600">C<tspan baseline-shift="sub" font-size="8">gs</tspan></text>
+          <path class="wire thin par" d="M360 82H394V124M394 132V188H360"/>
+          <path class="plate" style="stroke:var(--cds);stroke-width:3" d="M384 124H404M384 132H404"/>
+          <text class="ts" x="410" y="132" style="fill:var(--cds);font-weight:600">C<tspan baseline-shift="sub" font-size="8">ds</tspan></text>
+        </g>
+        <circle class="node" cx="360" cy="200" r="4.2"/>
+        <text class="tb" x="370" y="222">SW</text>
+        <text class="tv" id="bVsw" x="370" y="238">0.0 V</text>
+        <g data-tip="Freewheel diode: carries the inductor current while Q1 is off, clamping the switch node near −0.5 V.">
+          <path class="node" d="M346 278H374L360 254Z"/>
+          <path class="wire" d="M346 252H374"/>
+          <text class="t" x="382" y="268">D1</text>
+        </g>
+        <g data-tip="Inductor: its current changes slowly, so during a nanosecond edge it acts as a constant current source.">
+          <path class="wire" d="M430 200c0-14 20-14 20 0c0-14 20-14 20 0c0-14 20-14 20 0c0-14 20-14 20 0"/>
+          <text class="t" x="470" y="178" text-anchor="middle" id="bLtxt">L</text>
+          <text class="tv" x="470" y="226" text-anchor="middle">I<tspan baseline-shift="sub" font-size="9">L</tspan> <tspan id="bIL">5.0 A</tspan></text>
+        </g>
+        <g data-tip="Output capacitor: holds Vout nearly constant.">
+          <path class="plate" d="M540 250H580M540 262H580"/>
+          <text class="t" x="586" y="262">C<tspan baseline-shift="sub" font-size="9">out</tspan></text>
+        </g>
+        <g data-tip="Load, drawing the output current.">
+          <path class="wire" d="M650 230l-7 4 14 8-14 8 14 8-14 8 14 8-14 8 7 4"/>
+          <text class="t" x="666" y="262">Load</text>
+        </g>
+        <circle class="node" cx="560" cy="200" r="4.2"/>
+        <text class="tv" x="560" y="186" text-anchor="middle">V<tspan baseline-shift="sub" font-size="9">out</tspan> <tspan id="bVout">12.0 V</tspan></text>
+        <text class="tv" x="222" y="222">V<tspan baseline-shift="sub" font-size="9">gs</tspan> <tspan id="bVgs">0.0 V</tspan></text>
+        <text class="tv" id="bVg" x="224" y="44" data-tip="Gate voltage to ground. With the switch on it sits about Vdrv above Vin: that is why a high-side N-MOSFET needs a bootstrap driver.">V(G) 0.0 V</text>
+        <text class="tv" x="272" y="156" text-anchor="middle">I<tspan baseline-shift="sub" font-size="9">g</tspan> <tspan id="bIg">0</tspan></text>
+        <g id="bFlow"></g>
+      </svg>
+    </div>
+    <div class="statebar">
+      <span class="pill" id="bPill">OFF</span>
+      <span id="bPhase" class="small">Gate held low; diode carries the inductor current.</span>
+    </div>
+    <p class="small muted" style="margin:8px 0 0">Dots show conventional current. Their speed compares currents within one loop; the power loop and the gate loop use separate scales.</p>
+  </div>
+  <div class="scope" id="scopeBuck"></div>
+</div>
+
+<!-- ===== Miller effect ===== -->
+<style>
+.steps4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:4px 0 10px}
+.steps4 button{min-height:52px;border-radius:9px;border:1px solid var(--line);background:var(--zone);cursor:pointer;text-align:left;padding:6px 10px;font-size:13.5px;line-height:1.25}
+.steps4 button b{display:block;font-family:"Space Grotesk",Inter,sans-serif;font-size:14.5px}
+.steps4 button[aria-current=step]{background:var(--acc);color:#fff;border-color:transparent}
+@media (max-width:560px){.steps4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.qgwrap{background:var(--scope);border-radius:12px;padding:10px;position:relative}
+.qgbox{position:relative;height:250px}
+.qgdot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.25);pointer-events:none}
+.split{display:grid;gap:6px;margin-top:10px}
+.split .row{display:grid;grid-template-columns:110px minmax(0,1fr) 86px;gap:8px;align-items:center;font-size:13.5px}
+.split .trk{height:14px;background:var(--zone);border-radius:7px;overflow:hidden;position:relative}
+.split .trk i{position:absolute;top:0;bottom:0;left:0;border-radius:7px}
+.split .val{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.gate{display:grid;gap:10px;justify-items:start}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600}
+.btn.pri{background:var(--acc);color:#fff;border-color:transparent}
+</style>
+<div class="view" data-view="miller" hidden>
+  <div class="card gate" id="millerGate" hidden>
+    <h2>First, get a feel for C<sub>gd</sub></h2>
+    <p style="margin:0;max-width:62ch">The Miller plateau is C<sub>gd</sub> doing exactly what you watched in the lab, with the channel switching the drain for it. Experiments A, B and C in the Cgd lab take about five minutes. <span id="millerProg"></span></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn pri" data-go="lab">Go to the Cgd lab</button><button type="button" class="btn" id="millerOpen">Open the Miller section anyway</button></div>
+  </div>
+  <div id="millerBody" class="view">
+  <div class="card">
+    <div class="head"><h2 id="mTitle">Turn-on: the Miller plateau</h2><span class="badge" data-tip="Waveforms come from the same circuit simulation as the Buck converter section, for one edge with the inductor current held constant.">Simulated edge</span></div>
+    <div class="steps4" id="mSteps"></div>
+    <p id="mText" style="margin:0 0 10px;max-width:78ch"></p>
+    <div class="qgwrap">
+      <div style="display:flex;justify-content:space-between;gap:8px;color:#c9d1e6;font-size:13px;margin-bottom:4px;flex-wrap:wrap"><span>Gate charge curve: V<sub>gs</sub> against charge delivered, Q<sub>g</sub></span><span id="mQgdLbl"></span></div>
+      <div class="qgbox"><canvas id="qgChart" aria-label="Gate charge curve: Vgs against gate charge, with a flat Miller plateau in the middle."></canvas><div class="qgdot" id="qgDot"></div></div>
+    </div>
+    <div class="split" aria-label="Where the gate current goes at the cursor">
+      <div class="row"><span>Into C<sub>gs</sub></span><span class="trk"><i id="barCgs" style="background:var(--cgs)"></i></span><span class="val" id="valCgs">0</span></div>
+      <div class="row"><span>Into C<sub>gd</sub></span><span class="trk"><i id="barCgd" style="background:var(--cgd)"></i></span><span class="val" id="valCgd">0</span></div>
+      <div class="row"><span>Driver, I<sub>g</sub></span><span class="trk"><i id="barIg" style="background:var(--acc)"></i></span><span class="val" id="valIg">0</span></div>
+    </div>
+    <p class="small muted" style="margin:8px 0 0">Bars show the share of the gate current at the cursor: I<sub>g</sub> = i<sub>Cgs</sub> + i<sub>Cgd</sub>. On the plateau, nearly all of it goes into C<sub>gd</sub>, which is why V<sub>gs</sub> stops rising.</p>
+  </div>
+  <div class="scope" id="scopeMiller"></div>
+  <div class="card">
+    <h2 style="margin-bottom:6px">Why it is called the Miller effect</h2>
+    <p style="margin:0;max-width:78ch">In an inverting amplifier with gain −A, a capacitor from input to output draws (1 + A) times the current it would if the output stood still, so it looks like C<sub>gd</sub>(1 + A) from the input. On the plateau the MOSFET is such an amplifier: a tiny change in V<sub>gs</sub> would move V<sub>ds</sub> by tens of volts, so C<sub>gd</sub> appears enormous. Charge pours in and the gate voltage barely moves until the drain has finished its swing.</p>
+  </div>
+  </div>
+</div>
+</section>
+
+<!-- RIGHT -->
+<style>
+.ctls{display:grid;gap:12px}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline}
+.ctl label{font-size:14.5px;font-weight:500}
+.ctl label small{color:var(--ink2);font-weight:400}
+.ctl output{font-variant-numeric:tabular-nums;font-weight:600;font-size:15px}
+.ctl input[type=range]{grid-column:1/-1}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;cursor:pointer;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--acc);margin-top:-8px;border:3px solid var(--panel);box-shadow:0 0 0 1px var(--acc)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--acc);border:3px solid var(--panel)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;background:var(--zone)}
+.seg button{flex:1;min-height:40px;border:0;border-radius:7px;background:transparent;cursor:pointer;font-weight:600;font-size:14px;padding:0 8px}
+.seg button[aria-pressed=true]{background:var(--panel);color:var(--acc);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.tog{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-size:14.5px}
+.tog input{width:22px;height:22px;accent-color:var(--acc)}
+.quick{display:flex;flex-wrap:wrap;gap:6px}
+.quick button{min-height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--zone);cursor:pointer;font-weight:600;font-size:14px}
+.grp{font-size:12.5px;font-weight:700;color:var(--ink2);margin:4px 0 -4px;letter-spacing:.01em}
+body:not(.adv) .adv{display:none!important}
+body.adv .beg{display:none!important}
+.rd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;font-size:14.5px;align-items:baseline}
+.rd span:nth-child(odd){color:var(--ink2)}
+.rd b{font-variant-numeric:tabular-nums;text-align:right}
+.rd .hi{color:var(--ink);font-weight:600}
+.meter{background:var(--zone);border-radius:10px;padding:10px 12px;margin-top:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+.meter b{font-size:24px;font-family:"Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.meter .btn{min-height:40px}
+.meter small{grid-column:1/-1;color:var(--ink2);font-size:13px}
+.exps{display:grid;gap:6px}
+.exps button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;min-height:52px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--zone);cursor:pointer;font-size:14px;line-height:1.3}
+.exps button b{font-family:"Space Grotesk",Inter,sans-serif;font-size:18px;color:var(--acc)}
+.exps .tick{font-weight:700;color:var(--cgs);font-size:13px}
+.coach{border:2px solid var(--acc);border-radius:12px;padding:12px 14px;margin-top:10px}
+.coach h3{font-size:17px}
+.coach .stp{font-size:12.5px;color:var(--ink2);font-weight:600}
+.coach p{margin:6px 0 10px;font-size:15px}
+.coach .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.coach .live{background:var(--zone);border-radius:8px;padding:6px 10px;font-size:14px;font-variant-numeric:tabular-nums;margin:0 0 10px}
+.quiz{display:grid;gap:6px;margin:0 0 10px}
+.quiz button{min-height:42px;text-align:left;padding:6px 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:14px}
+.quiz button.right{border-color:var(--cgs);background:color-mix(in srgb,var(--cgs) 16%,var(--panel))}
+.quiz button.wrong{border-color:var(--pos);background:color-mix(in srgb,var(--pos) 12%,var(--panel))}
+.quiz .fb{font-size:14px;color:var(--ink2)}
+.cvbox{background:var(--scope);border-radius:10px;padding:8px;height:230px;position:relative}
+.restbl{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:4px 8px;font-size:13.5px;align-items:baseline}
+.restbl span{font-variant-numeric:tabular-nums}
+.restbl .h{font-weight:700;color:var(--ink2);font-size:12.5px}
+.restbl span:nth-child(3n+2),.restbl span:nth-child(3n){text-align:right}
+</style>
+<section class="c-right" aria-label="Controls and readouts">
+
+<!-- lab controls -->
+<div class="view" data-view="lab">
+  <div class="card">
+    <div class="head"><h2>Guided experiments</h2></div>
+    <div class="exps" id="expList">
+      <button type="button" data-exp="A"><b>A</b><span>Drain moves, gate held by the driver</span><span class="tick" id="tickA"></span></button>
+      <button type="button" data-exp="B"><b>B</b><span>Gate moves, drain held</span><span class="tick" id="tickB"></span></button>
+      <button type="button" data-exp="C"><b>C</b><span>Floating gate: coupling through C<sub>gd</sub></span><span class="tick" id="tickC"></span></button>
+    </div>
+    <div class="coach" id="coach" hidden>
+      <div class="stp" id="coachStep"></div>
+      <h3 id="coachTitle"></h3>
+      <p id="coachText"></p>
+      <div class="live" id="coachLive" hidden></div>
+      <div class="quiz" id="coachQuiz" hidden></div>
+      <div class="row">
+        <button type="button" class="btn pri" id="coachAct"></button>
+        <button type="button" class="btn" id="coachBack">Back</button>
+        <button type="button" class="btn" id="coachNext">Next</button>
+        <button type="button" class="btn" id="coachClose" aria-label="Close experiment">Close</button>
+      </div>
+    </div>
+  </div>
+  <div class="card ctls">
+    <h2>Controls</h2>
+    <div class="seg" data-bind="lab.connected" role="group" aria-label="Gate connection">
+      <button type="button" data-v="true" data-tip="The driver holds the gate: it supplies or absorbs whatever charge Cgd needs.">Driver connected</button>
+      <button type="button" data-v="false" data-tip="Disconnect the driver: the gate floats and its charge is locked.">Floating gate</button>
+    </div>
+    <div class="ctl" data-tip="Driver output voltage, measured to ground. With the driver connected, the gate follows it (through Rg).">
+      <label for="labVg">Gate driver, V<sub>drv</sub> <small>to ground</small></label><output data-out="lab.vgT"></output>
+      <input type="range" id="labVg" data-bind="lab.vgT" data-fmt="V1" min="-5" max="20" step="0.5">
+    </div>
+    <div class="ctl" data-tip="Drain voltage, measured to ground. The drain source slews to this value at the set dV/dt.">
+      <label for="labVd">Drain, V(D) <small>to ground</small></label><output data-out="lab.vdT"></output>
+      <input type="range" id="labVd" data-bind="lab.vdT" data-fmt="V1" min="0" max="48" step="0.5">
+    </div>
+    <div class="quick" id="labQuick">
+      <button type="button" data-q="vd:24">V(D) 24 V</button><button type="button" data-q="vd:4">V(D) 4 V</button><button type="button" data-q="vg:10">V(G) 10 V</button><button type="button" data-q="vg:0">V(G) 0 V</button>
+    </div>
+    <div class="adv grp">Capacitance model</div>
+    <div class="seg adv" data-bind="dev.cmode" role="group" aria-label="Capacitance model">
+      <button type="button" data-v="const" data-tip="Cgd fixed at the value you set: the idealised textbook model.">Constant</button>
+      <button type="button" data-v="nonlin" data-tip="Cgd depends on Vgd, like a real device: large when the gate is above the drain, falling steeply as the drain rises above the gate.">Voltage-dependent</button>
+    </div>
+    <div class="ctl cm-const" data-tip="Gate-to-drain capacitance in the constant model.">
+      <label for="labCgd">C<sub>gd</sub></label><output data-out="dev.cgd"></output>
+      <input type="range" id="labCgd" data-bind="dev.cgd" data-fmt="pF" min="20" max="500" step="5">
+    </div>
+    <div class="ctl cm-nonlin adv" data-tip="Largest Cgd, reached when the gate is above the drain and the silicon under it accumulates: the oxide capacitance alone.">
+      <label for="labCox">C<sub>gd</sub> max <small>gate above drain</small></label><output data-out="dev.cox"></output>
+      <input type="range" id="labCox" data-bind="dev.cox" data-fmt="pF" min="100" max="2000" step="10">
+    </div>
+    <div class="ctl cm-nonlin adv" data-tip="Depletion knee V0: smaller values (lighter drift doping) make Cgd fall faster once the drain rises above the gate. Cgd = Cmax / √(1 − Vgd/V0) for Vgd below 0.">
+      <label for="labV0">Depletion knee V<sub>0</sub></label><output data-out="dev.v0"></output>
+      <input type="range" id="labV0" data-bind="dev.v0" data-fmt="V2" min="0.05" max="2" step="0.01">
+    </div>
+    <svg id="cvMini" class="adv cm-nonlin" viewBox="0 0 300 120" role="img" aria-label="Cgd against Vgd with the present operating point marked." style="width:100%;height:auto;background:var(--zone);border-radius:8px"></svg>
+    <label class="tog" data-tip="Add gate-to-source capacitance from the gate to ground. Needed for a realistic floating-gate experiment."><input type="checkbox" id="labCgsOn" data-bind="lab.cgsOn"><span>Include C<sub>gs</sub> (gate to source)</span></label>
+    <div class="ctl" id="labCgsCtl" data-tip="Gate-to-source capacitance.">
+      <label for="labCgs">C<sub>gs</sub></label><output data-out="dev.cgs"></output>
+      <input type="range" id="labCgs" data-bind="dev.cgs" data-fmt="pF" min="100" max="3000" step="50">
+    </div>
+    <div class="adv grp">Driver and timing</div>
+    <div class="ctl adv" data-tip="Driver output resistance plus internal gate resistance. Larger Rg lets the gate sag more while Cgd current flows.">
+      <label for="labRg">R<sub>g</sub></label><output data-out="lab.rg"></output>
+      <input type="range" id="labRg" data-bind="lab.rg" data-fmt="ohm" min="0.1" max="20" step="0.1">
+    </div>
+    <div class="ctl adv" data-tip="How fast the drain source moves to a new value. The gate current needed is Cgd times this rate.">
+      <label for="labSlewD">Drain slew, dV(D)/dt</label><output data-out="lab.slewD"></output>
+      <input type="range" id="labSlewD" data-bind="lab.slewD" data-fmt="Vns" min="0.2" max="10" step="0.1">
+    </div>
+    <div class="ctl adv" data-tip="How fast the driver output moves to a new setpoint.">
+      <label for="labSlewG">Driver slew</label><output data-out="lab.slewG"></output>
+      <input type="range" id="labSlewG" data-bind="lab.slewG" data-fmt="Vns" min="0.2" max="10" step="0.1">
+    </div>
+    <div class="ctl adv" data-tip="Slow motion: how many nanoseconds of simulated time pass per real second.">
+      <label for="labSpeed">Playback</label><output data-out="lab.speed"></output>
+      <input type="range" id="labSpeed" data-bind="lab.speed" data-fmt="nss" min="1" max="20" step="1">
+    </div>
+    <div class="adv grp">Display</div>
+    <div class="seg adv" data-bind="ui.flow" role="group" aria-label="Show moving charge as">
+      <button type="button" data-v="conv" data-tip="Moving dots are positive charges in the direction of conventional current.">Conventional (+)</button>
+      <button type="button" data-v="elec" data-tip="Moving dots are electrons, which drift the opposite way to conventional current.">Electrons (−)</button>
+    </div>
+    <div class="seg adv" data-bind="ui.dsView" role="group" aria-label="Drain side drawn as">
+      <button type="button" data-v="plate" data-tip="Draw the drain side of Cgd as an ideal metal plate.">Ideal plate</button>
+      <button type="button" data-v="si" data-tip="Draw the drain side as n⁻ silicon: depletion (fixed donor ions) or accumulation (electrons).">Semiconductor</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2 style="margin-bottom:8px">Live values</h2>
+    <div class="rd">
+      <span>V(G), gate to ground</span><b id="rVG"></b>
+      <span>V(D), drain to ground</span><b id="rVD"></b>
+      <span class="hi">V<sub>gd</sub>, across C<sub>gd</sub></span><b id="rVgd"></b>
+      <span>C<sub>gd</sub> at this V<sub>gd</sub></span><b id="rCgd"></b>
+      <span class="hi">Q<sub>g</sub>, gate side</span><b id="rQg"></b>
+      <span class="hi">Q<sub>d</sub>, drain side</span><b id="rQd"></b>
+      <span>I<sub>g</sub>, driver into gate</span><b id="rIg"></b>
+      <span>i<sub>Cgd</sub>, gate to drain</span><b id="rIcgd"></b>
+      <span>dV(D)/dt</span><b id="rDvd"></b>
+      <span class="cgsrow">Q<sub>gs</sub>, gate side of C<sub>gs</sub></span><b class="cgsrow" id="rQgs"></b>
+      <span>Gate-node charge</span><b id="rNode"></b>
+    </div>
+    <div class="meter" data-tip="Integrates the driver current, ∫Ig dt, since the last reset: the charge the driver has pushed into the gate.">
+      <span class="muted small">Charge from driver, ∫I<sub>g</sub>dt</span><button type="button" class="btn" id="meterReset">Zero</button>
+      <b id="rMeter">0.000 nC</b><span></span>
+      <small id="rMeterSplit"></small>
+    </div>
+  </div>
+</div>
+
+<!-- caps controls -->
+<div class="view" data-view="caps" hidden>
+  <div class="card ctls">
+    <h2>Bias point</h2>
+    <div class="ctl" data-tip="Gate-to-source voltage.">
+      <label for="capVgs">V<sub>gs</sub></label><output data-out="caps.vgs"></output>
+      <input type="range" id="capVgs" data-bind="caps.vgs" data-fmt="V1" min="-5" max="15" step="0.5">
+    </div>
+    <div class="ctl" data-tip="Drain-to-source voltage.">
+      <label for="capVds">V<sub>ds</sub></label><output data-out="caps.vds"></output>
+      <input type="range" id="capVds" data-bind="caps.vds" data-fmt="V1" min="0" max="60" step="0.5">
+    </div>
+    <div class="adv grp">Capacitance model</div>
+    <div class="seg adv" data-bind="dev.cmode" role="group" aria-label="Capacitance model">
+      <button type="button" data-v="const">Constant</button>
+      <button type="button" data-v="nonlin">Voltage-dependent</button>
+    </div>
+    <div class="ctl" data-tip="Gate-to-source capacitance (shared by every section).">
+      <label for="capCgs">C<sub>gs</sub></label><output data-out="dev.cgs"></output>
+      <input type="range" id="capCgs" data-bind="dev.cgs" data-fmt="pF" min="100" max="3000" step="50">
+    </div>
+    <div class="ctl cm-const" data-tip="Gate-to-drain capacitance in the constant model.">
+      <label for="capCgd">C<sub>gd</sub></label><output data-out="dev.cgd"></output>
+      <input type="range" id="capCgd" data-bind="dev.cgd" data-fmt="pF" min="20" max="500" step="5">
+    </div>
+    <div class="ctl cm-const" data-tip="Drain-to-source capacitance in the constant model.">
+      <label for="capCds">C<sub>ds</sub></label><output data-out="dev.cds"></output>
+      <input type="range" id="capCds" data-bind="dev.cds" data-fmt="pF" min="20" max="1500" step="10">
+    </div>
+  </div>
+  <div class="card">
+    <h2 style="margin-bottom:6px">At this bias</h2>
+    <div class="big3">
+      <div data-tip="Input capacitance: what the driver sees with the drain held still. Ciss = Cgs + Cgd.">C<sub>iss</sub><b id="kCiss"></b><i>C<sub>gs</sub> + C<sub>gd</sub></i></div>
+      <div data-tip="Output capacitance: what the switch node sees with the gate held still. Coss = Cds + Cgd.">C<sub>oss</sub><b id="kCoss"></b><i>C<sub>ds</sub> + C<sub>gd</sub></i></div>
+      <div data-tip="Reverse transfer capacitance: the coupling from drain back to gate. Crss = Cgd.">C<sub>rss</sub><b id="kCrss"></b><i>= C<sub>gd</sub></i></div>
+    </div>
+    <div class="kv">
+      <span>C<sub>gs</sub></span><span id="kCgs"></span>
+      <span>C<sub>gd</sub> at V<sub>gd</sub> = <span id="kVgd"></span></span><span id="kCgd"></span>
+      <span>C<sub>ds</sub></span><span id="kCds"></span>
+      <i class="sep"></i>
+      <span>Q on gate side of C<sub>gs</sub></span><span id="kQgs"></span>
+      <span>Q on gate side of C<sub>gd</sub></span><span id="kQgd"></span>
+      <span>Q on drain side of C<sub>ds</sub></span><span id="kQds"></span>
+      <i class="sep"></i>
+      <span>Gate terminal total</span><span id="kNG"></span>
+      <span>Drain terminal total</span><span id="kND"></span>
+      <span>Source terminal total</span><span id="kNS"></span>
+      <span>Sum (always zero)</span><span id="kSum"></span>
+    </div>
+  </div>
+  <div class="card">
+    <h2 style="margin-bottom:6px">Datasheet curves</h2>
+    <p class="small muted" style="margin:0 0 8px" id="cvNote">Measured as datasheets do, with V<sub>gs</sub> = 0, so V<sub>gd</sub> = −V<sub>ds</sub>. Switch to Advanced and the voltage-dependent model to see them bend.</p>
+    <div class="cvbox"><canvas id="cvChart" aria-label="Ciss, Coss and Crss against Vds on a logarithmic scale."></canvas></div>
+    <div class="chips" id="cvChips" style="color:var(--ink)"></div>
+  </div>
+</div>
+
+<!-- buck controls -->
+<div class="view" data-view="buck" hidden>
+  <div class="card ctls">
+    <h2>Switch</h2>
+    <div class="seg" data-bind="buck.mode" role="group" aria-label="Drive mode">
+      <button type="button" data-v="manual" data-tip="Turn the MOSFET on or off yourself and capture that one edge on the scope.">Manual</button>
+      <button type="button" data-v="pwm" data-tip="Run the converter continuously at the set frequency and duty cycle.">PWM</button>
+    </div>
+    <button type="button" class="btn pri" id="bOnBtn" style="min-height:52px;font-size:17px">Turn MOSFET OFF</button>
+    <div class="ctl pwm-only" data-tip="Fraction of each period the MOSFET is on.">
+      <label for="bDuty">Duty cycle</label><output data-out="buck.duty"></output>
+      <input type="range" id="bDuty" data-bind="buck.duty" data-fmt="pct" min="0.2" max="0.8" step="0.01">
+    </div>
+    <div class="ctl pwm-only" data-tip="Switching frequency.">
+      <label for="bFsw">Switching frequency</label><output data-out="buck.fsw"></output>
+      <input type="range" id="bFsw" data-bind="buck.fsw" data-fmt="kHz" min="100000" max="500000" step="10000">
+    </div>
+  </div>
+  <div class="card ctls">
+    <h2>Circuit</h2>
+    <div class="ctl"><label for="bVinR">Input, V<sub>in</sub></label><output data-out="buck.vin"></output>
+      <input type="range" id="bVinR" data-bind="buck.vin" data-fmt="V1" min="12" max="48" step="1"></div>
+    <div class="ctl"><label for="bIout">Load current</label><output data-out="buck.iout"></output>
+      <input type="range" id="bIout" data-bind="buck.iout" data-fmt="A1" min="1" max="10" step="0.5"></div>
+    <div class="ctl" data-tip="Gate drive voltage, Vgs when fully on."><label for="bVdrv">Gate drive, V<sub>drv</sub> <small>relative to SW</small></label><output data-out="buck.vdrv"></output>
+      <input type="range" id="bVdrv" data-bind="buck.vdrv" data-fmt="V1" min="6" max="15" step="0.5"></div>
+    <div class="ctl" data-tip="Total gate resistance: driver output plus external plus internal. Sets every gate time constant and the plateau current."><label for="bRg">Gate resistance, R<sub>g</sub></label><output data-out="buck.rg"></output>
+      <input type="range" id="bRg" data-bind="buck.rg" data-fmt="ohm" min="1" max="40" step="0.5"></div>
+    <div class="adv grp">MOSFET</div>
+    <div class="seg adv" data-bind="dev.cmode" role="group" aria-label="Capacitance model">
+      <button type="button" data-v="const">Constant C</button>
+      <button type="button" data-v="nonlin">Voltage-dependent C</button>
+    </div>
+    <div class="ctl cm-const"><label for="bCgd">C<sub>gd</sub></label><output data-out="dev.cgd"></output>
+      <input type="range" id="bCgd" data-bind="dev.cgd" data-fmt="pF" min="20" max="500" step="5"></div>
+    <div class="ctl cm-nonlin adv"><label for="bCox">C<sub>gd</sub> max</label><output data-out="dev.cox"></output>
+      <input type="range" id="bCox" data-bind="dev.cox" data-fmt="pF" min="100" max="2000" step="10"></div>
+    <div class="ctl adv"><label for="bCgs">C<sub>gs</sub></label><output data-out="dev.cgs"></output>
+      <input type="range" id="bCgs" data-bind="dev.cgs" data-fmt="pF" min="100" max="3000" step="50"></div>
+    <div class="ctl adv cm-const"><label for="bCds">C<sub>ds</sub></label><output data-out="dev.cds"></output>
+      <input type="range" id="bCds" data-bind="dev.cds" data-fmt="pF" min="20" max="1500" step="10"></div>
+    <div class="ctl adv" data-tip="Threshold voltage."><label for="bVth">V<sub>th</sub></label><output data-out="dev.vth"></output>
+      <input type="range" id="bVth" data-bind="dev.vth" data-fmt="V1" min="1.5" max="5" step="0.1"></div>
+    <div class="ctl adv" data-tip="Square-law transconductance parameter k: drain current in saturation is k(Vgs − Vth)². Larger k gives a lower plateau and lower Rds(on)."><label for="bK">k <small>A/V²</small></label><output data-out="dev.k"></output>
+      <input type="range" id="bK" data-bind="dev.k" data-fmt="k" min="0.5" max="10" step="0.1"></div>
+  </div>
+  <div class="card">
+    <h2 style="margin-bottom:8px">At the cursor</h2>
+    <div class="rd" id="bRead"></div>
+  </div>
+</div>
+
+<!-- miller controls -->
+<div class="view" data-view="miller" hidden>
+  <div class="card ctls">
+    <h2>Edge</h2>
+    <div class="seg" data-bind="mil.edge" role="group" aria-label="Edge">
+      <button type="button" data-v="on">Turn-on</button>
+      <button type="button" data-v="off">Turn-off</button>
+    </div>
+    <div class="ctl" data-tip="Total gate resistance. The plateau current is (Vdrv − Vgp)/Rg at turn-on."><label for="mRg">R<sub>g</sub></label><output data-out="buck.rg"></output>
+      <input type="range" id="mRg" data-bind="buck.rg" data-fmt="ohm" min="1" max="40" step="0.5"></div>
+    <div class="ctl"><label for="mVdrv">V<sub>drv</sub></label><output data-out="buck.vdrv"></output>
+      <input type="range" id="mVdrv" data-bind="buck.vdrv" data-fmt="V1" min="6" max="15" step="0.5"></div>
+    <div class="ctl"><label for="mVin">V<sub>in</sub> (drain swing)</label><output data-out="buck.vin"></output>
+      <input type="range" id="mVin" data-bind="buck.vin" data-fmt="V1" min="12" max="48" step="1"></div>
+    <div class="ctl" data-tip="Inductor current being switched. It sets the plateau voltage Vgp = Vth + √(I/k)."><label for="mIout">Switched current</label><output data-out="buck.iout"></output>
+      <input type="range" id="mIout" data-bind="buck.iout" data-fmt="A1" min="1" max="10" step="0.5"></div>
+    <div class="seg" data-bind="dev.cmode" role="group" aria-label="Capacitance model">
+      <button type="button" data-v="const">Constant C</button>
+      <button type="button" data-v="nonlin">Voltage-dependent C</button>
+    </div>
+    <div class="ctl cm-const"><label for="mCgd">C<sub>gd</sub></label><output data-out="dev.cgd"></output>
+      <input type="range" id="mCgd" data-bind="dev.cgd" data-fmt="pF" min="20" max="500" step="5"></div>
+    <div class="ctl cm-nonlin"><label for="mCox">C<sub>gd</sub> max</label><output data-out="dev.cox"></output>
+      <input type="range" id="mCox" data-bind="dev.cox" data-fmt="pF" min="100" max="2000" step="10"></div>
+    <div class="ctl"><label for="mCgs">C<sub>gs</sub></label><output data-out="dev.cgs"></output>
+      <input type="range" id="mCgs" data-bind="dev.cgs" data-fmt="pF" min="100" max="3000" step="50"></div>
+  </div>
+  <div class="card">
+    <h2 style="margin-bottom:8px">Estimate vs simulation</h2>
+    <div class="restbl" id="mRes"></div>
+    <p class="small muted" style="margin:10px 0 0" id="mResNote"></p>
+  </div>
+</div>
+</section>
+</main>
+
+<style>
+#tip{position:fixed;z-index:50;max-width:300px;padding:8px 11px;border-radius:9px;background:light-dark(#0b0d12,#f1f3fa);color:light-dark(#fff,#0b0d12);font-size:13.5px;line-height:1.4;pointer-events:none;opacity:0;transition:opacity .12s;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#tip.show{opacity:1}
+.foot{max-width:1600px;margin:0 auto;padding:0 max(16px,2.2vw) 28px;font-size:13px;color:var(--ink2)}
+</style>
+<p class="foot">Teaching model, not a datasheet: device values are typical of a small 30–60 V power MOSFET and are labelled where the model is simplified. Hover or tap anything for an explanation.</p>
+<div id="tip" role="tooltip"></div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"></script>
+<script src="physics.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
