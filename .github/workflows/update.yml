@@ -1,0 +1,138 @@
+name: Update simulator
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/update.yml']
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git clone -q "https://github.com/$GITHUB_REPOSITORY.git" repo
+          cd repo/simulator-source
+          cat > /tmp/edit.py <<'PYEND'
+          import re
+          def rd(f): return open(f,encoding='utf8',newline='').read()
+          def wr(f,s): open(f,'w',encoding='utf8',newline='').write(s)
+          def rep(s,a,b):
+              assert s.count(a)==1,(s.count(a),a); return s.replace(a,b)
+          def cut(s,a,b,c=''):
+              assert s.count(a)==1,a; i=s.index(a); j=s.index(b,i+len(a)); return s[:i]+c+s[j:]
+          J='app/js/'
+          # web.js
+          f=J+'core/web.js'; s=rd(f)
+          s=cut(s,'/* The program inside a web page.','import * as V','''/* The program inside a web page. What the desktop program gets from the computer is made here from what a page may do:
+             storage in this browser (vault.js), dialogs drawn in the page, files that the user chooses, and downloads. */
+          ''')
+          s=cut(s,'const host = typeof window','\n/* ---------- files that')
+          s=cut(s,'async function download(','async function copyText(','''async function download(name, data) {
+            const file = name.replace(/[^\\p{L}\\p{N} ._()+-]+/gu, '-').trim() || 'file.txt', a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])); a.download = file; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); return { path: file };
+          }
+          ''')
+          s=cut(s,'const trouble = (what, r)','const had = ')
+          s=cut(s,'  boot(start) {','  storage: V.where','  async boot(start) { await V.open(); await start(); },\n')
+          s=rep(s,'  storage: V.where, hurry: V.hurry, pending: V.pending, projects,','  storage: V.where, projects,')
+          wr(f,s)
+          # vault.js
+          f=J+'core/vault.js'; s=rd(f); files=s[s.index('/* ---------- datasheets, in this browser only'):]
+          wr(f,'''/* Storage of the web page. What the user makes (MOSFET models, own parts, projects, the last session) and the datasheet PDFs
+             are kept in this browser only.
+
+             One record per thing: { k: 'kind/id', kind, id, t: last change, t0: first saved, v: the content }. */
+          const KINDS = ['devices', 'parts', 'projects', 'session'], FILES = 60, LS = 'hb2-session';
+          const mem = new Map();
+          let idb = null, state = 'memory';
+          export const where = () => state;                          // 'browser' or 'memory'
+          const now = () => Date.now(), copy = (x) => JSON.parse(JSON.stringify(x)), key = (kind, id) => `${kind}/${id}`, good = (r) => !!r && typeof r === 'object' && KINDS.includes(r.kind) && typeof r.id === 'string' && Number.isFinite(r.t) && !!r.v;
+
+          /* ---------- this browser ---------- */
+          const done = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+          const within = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+          const items = () => idb.transaction('items', 'readwrite').objectStore('items'), files = (m = 'readwrite') => idb.transaction('files', m).objectStore('files');
+          export async function open() {
+            try {
+              const q = indexedDB.open('hb-simulator', 1); q.onupgradeneeded = () => { q.result.createObjectStore('items', { keyPath: 'k' }); q.result.createObjectStore('files', { keyPath: 'id' }); };
+              idb = await within(done(q), 3000); for (const r of await within(done(items().getAll()), 3000)) if (good(r)) mem.set(r.k, r); state = 'browser';
+            } catch (e) { idb = null; }
+            try { const r = JSON.parse(localStorage.getItem(LS) || 'null'); if (good(r)) { const k = key(r.kind, r.id), l = mem.get(k); if (!l || r.t > l.t) mem.set(k, { ...r, k }); } } catch (e) { /* not available */ }
+          }
+          /* the session is written while the page closes, so it goes to the storage that answers at once */
+          function keep(r) { if (r.kind === 'session') try { localStorage.setItem(LS, JSON.stringify(r)); return; } catch (e) { /* full or not available: below */ } if (idb) try { items().put(r); } catch (e) { /* closing */ } }
+
+          /* ---------- reading and writing ---------- */
+          export const get = (kind, id) => mem.get(key(kind, id)) || null;
+          export const list = (kind) => [...mem.values()].filter((r) => r.kind === kind).sort((a, b) => a.t0 - b.t0);
+          export function put(kind, id, v) { const k = key(kind, id), o = mem.get(k), t = Math.max(now(), o ? o.t + 1 : 0), r = { k, kind, id, t, t0: (o && o.t0) || t, v: copy(v) }; mem.set(k, r); keep(r); return r; }
+          export function remove(kind, id) { const k = key(kind, id); if (!mem.delete(k)) return; if (idb) try { items().delete(k); } catch (e) { /* closing */ } }
+          /* the whole of one kind at once: writes only what differs, and deletes only what the program had before (had: a set of ids) */
+          export function replace(kind, all, had) { const ids = new Set(); for (const v of all) { const id = String(v.id); ids.add(id); const o = get(kind, id); if (!o || JSON.stringify(o.v) !== JSON.stringify(copy(v))) put(kind, id, v); } for (const id of had) if (!ids.has(id)) remove(kind, id); return ids; }
+
+          '''+files)
+          # callers
+          f=J+'core/platform.js'; wr(f,rep(rd(f),"boot: (start) => { start(); }, connect: async () => false, hurry: () => {}, storage","boot: (start) => { start(); }, storage"))
+          f=J+'core/project.js'; s=rep(rd(f),"{ saveSession(); platform.hurry(); }","saveSession();")
+          s=cut(s,"/* again: a session that arrived","export async function startSession(")
+          for a,b in (("startSession(again) {","startSession() {"),("let s = again && again.data ? again : null; if (!s) try {","let s = null; try {"),("{ if (again) return; applyPreset('ex')","{ applyPreset('ex')"),(" if (again) reset();\n","\n"),("saveSession(!(again && again.data)); if (again) emit('project');","saveSession(true);")): s=rep(s,a,b)
+          wr(f,s)
+          f=J+'core/library.js'; wr(f,cut(rd(f),"/* in a web page: takes over records","let st = 0;"))
+          f=J+'main.js'; s=rd(f)
+          s=cut(s,"{ account: 'Your component library","browser: 'Your","{ ")
+          s=cut(s,"/* web page: what the user's private storage holds","platform.boot(","""/* web page: changes that are still waiting are saved when the page is hidden or closed */
+          function saveOnLeave() {
+            addEventListener('pagehide', L.flushPending); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') L.flushPending(); });
+            if (platform.storage() === 'memory') log('warn', KEPT.memory);
+          }
+          """)
+          s=rep(s,"if (!desktop) connect(); })","if (!desktop) saveOnLeave(); })"); wr(f,s)
+          # README
+          f='README.md'; wr(f,cut(rd(f),"- The library, projects (saved by name)","“Download project file…”","- The library, projects (saved by name), the last design and datasheet files are kept in the browser.\n  "))
+          # tests
+          wr('test/vault.mjs','''/* The storage of the web page without a browser: records are kept in memory and the last session in localStorage */
+          const box=new Map();globalThis.localStorage={getItem:(k)=>box.has(k)?box.get(k):null,setItem:(k,v)=>{box.set(k,v);}};
+          const load=(q)=>import('../app/js/core/vault.js?'+q);let ok=true;const t=(n,c,x)=>{if(!c)ok=false;console.log(c?'ok  ':'FAIL',n,c?'':JSON.stringify(x));};
+          const A=await load('a');await A.open();t('says that nothing outlives the visit',A.where()==='memory',A.where());
+          const src={id:'d1',curves:{coss:[[1,2],[3,4]]}};A.put('devices','d1',src);src.curves.coss[1][1]=9;t('a record is a copy',A.get('devices','d1').v.curves.coss[1][1]===4,A.get('devices','d1'));
+          const a=A.get('devices','d1'),b=A.put('devices','d1',{id:'d1',n:2});t('a change is newer and keeps the first date',b.t>a.t&&b.t0===a.t0,[a,b]);
+          A.put('devices','d9',{id:'d9'});A.put('devices','zz',{id:'zz'});const ids=A.replace('devices',[{id:'n1'}],new Set(['d1','d9']));t('saving deletes only what the program knew',!A.get('devices','d1')&&!A.get('devices','d9')&&!!A.get('devices','zz')&&!!A.get('devices','n1')&&ids.has('n1'),A.list('devices'));
+          A.remove('devices','zz');A.remove('devices','zz');t('a deletion',A.list('devices').map((r)=>r.id).join()==='n1',A.list('devices'));
+          A.put('session','last',{v:2});const B=await load('b');await B.open();t('the session is there at the next start',B.get('session','last')?.v.v===2,B.get('session','last'));t('and nothing else is',B.list('devices').length===0);
+          box.set('hb2-session','{"kind":"session"');const C=await load('c');await C.open();t('damaged storage is ignored',C.get('session','last')===null);
+          console.log(ok?'storage: all ok':'storage: FAILED');process.exit(ok?0:1);
+          ''')
+          f='test/web-lib.mjs'; s=rd(f)
+          s=cut(s,'/* a stand-in for the surrounding app','export async function open(')
+          s=rep(s,'under the same content rules as the published page','under strict content rules')
+          s=cut(s,"; sandbox allow-scripts",'";')
+          s=rep(s,"await route(ctx, o); if (o.store) await host(ctx, o.store, o.saved || [], o); const page = await ctx.newPage();","await route(ctx, o); const page = await ctx.newPage(); if (o.saved) page.on('download', async (d) => { const t = fs.readFileSync(await d.path(), 'utf8'); o.saved.push({ n: d.suggestedFilename(), t }); });")
+          wr(f,s)
+          f='test/web.mjs'; s=rd(f)
+          s=rep(s,"storage in the browser and in the\n   page's database, datasheets","storage in the\n   browser, datasheets")
+          s=rep(s,"await part('projects', async () => {\n  const store = new Map(), saved = [], t = await open({ store, saved })","await part('projects', async () => {\n  const saved = [], t = await open({ saved })")
+          s=cut(s,"  const paths = [...store.keys()]; check('projects are in the private","  for (const c of ['file.csv'")
+          s=cut(s,"await part('storage'","await part('datasheets'","""await part('storage', async () => {
+            const t = await open(), p = t.page, back = async () => { await p.reload(); await p.waitForFunction(() => document.documentElement.dataset.ready === '1'); await quiet(p, 700); }, have = () => ev(p, () => [window.__hb.PV.fs, window.__hb.S.MS.active, window.__hb.L.LIB.user.length].join());
+            await cmd(p, 'design.preset', 'hb750'); await quiet(p); await ev(p, () => { const h = window.__hb, d = JSON.parse(JSON.stringify(h.L.strip(h.L.LIB.dev[1]))); d.id = 'u-mine'; d.pn = 'MY-FET'; h.L.addDev(d); h.R.loadDev('u-mine'); h.L.addPart({ cat: 'dio', id: 'p-d', pn: 'MyDiode', vrrm: 300, ifav: 20, vf: 0.8 }); }); await quiet(p, 900); await ev(p, () => window.__hb.R.setParam('fs', 120)); await quiet(p, 900);
+            await back(); check('after a reload everything is there', (await have()) === '120,u-mine,1', await have()); await cmd(p, 'help.about'); await quiet(p, 200); check('about tells that the browser keeps it', /in this browser only/.test(await p.locator('.dlg').innerText())); await p.keyboard.press('Escape');
+            await ev(p, () => { const h = window.__hb, d = h.L.getDev('u-mine'); d.p.rds.max = 33; h.L.touchDev(d); h.L.removePart('p-d'); }); await quiet(p, 900); await back(); check('a change and a deletion stay', (await have()) === '120,u-mine,0' && (await ev(p, () => window.__hb.L.getDev('u-mine').p.rds.max)) === 33, await have()); check('no errors in the console', !t.errs.length, t.errs); await t.close();
+          });
+
+          """)
+          s=rep(s,"await open({ store: new Map() })","await open()"); wr(f,s)
+          PYEND
+          python3 /tmp/edit.py
+          cd ..
+          cp -r simulator-source/app/js/core simulator-source/app/js/main.js simulator/js/
+          git add -A
+          test "$(git write-tree --prefix=simulator/)" = 2685f40c10e5b80bb40c024667876a17338bf141
+          test "$(git write-tree --prefix=simulator-source/)" = bceca6f333860e86a875a1c45b9b33945662fafb
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com"
+          git commit -qm "Simplify the simulator's browser storage"
+          git push -q origin main
