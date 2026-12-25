@@ -1,0 +1,28 @@
+name: Add files
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/copy.yml']
+permissions:
+  contents: write
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          git clone -q --depth 1 "https://github.com/$GITHUB_REPOSITORY_OWNER/half-bridge-converter.git" src
+          test "$(git -C src rev-parse 'HEAD^{tree}')" = "86d12f8e049859c0263bf10f8c77e9f0b184d8a5"
+          rm -rf src/.git
+          git clone -q "https://github.com/$GITHUB_REPOSITORY.git" repo
+          cp -a src/. repo/
+          cd repo
+          git add -A
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com"
+          git commit -qm "Add half-bridge converter project"
+          git push -q origin main
