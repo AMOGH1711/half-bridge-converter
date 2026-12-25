@@ -4,7 +4,7 @@ import { web } from './web.js';
 const D = window.desktop || null;
 export const desktop = !!D, os = D ? D.platform : /Mac|iPhone|iPad/.test(navigator.platform) ? 'darwin' : 'win32', mac = os === 'darwin', nativeMenu = desktop && mac;
 export const platform = !D ? web : {
-  boot: (start) => { start(); }, connect: async () => false, hurry: () => {}, storage: () => 'desktop', projects: () => [],
+  boot: (start) => { start(); }, storage: () => 'desktop', projects: () => [],
   loadSession: () => D.loadSession(), saveSession: (s, _sig, first) => (first ? Promise.resolve() : D.saveSession(s)), loadLibrary: () => D.loadLibrary(), saveLibrary: (l) => D.saveLibrary(l),
   openProject: (p) => D.openProject(p || null), saveProject: (o) => D.saveProject(o), saveText: (o) => D.saveText(o), saveBinary: (o) => D.saveBinary(o), openText: (o) => D.openText(o),
   openDatasheets: () => D.openDatasheets(), storeDatasheet: (name, data) => D.storeDatasheet(name, data), readDatasheet: (id) => D.readDatasheet(id), openDatasheetFile: (id) => D.openDatasheetFile(id),

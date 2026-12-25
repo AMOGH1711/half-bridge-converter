@@ -1,15 +1,10 @@
 /* The program inside a web page. What the desktop program gets from the computer is made here from what a page may do:
-   storage in this browser and in the page's private database (vault.js), dialogs drawn in the page, files that the user
-   chooses, and downloads offered by the surrounding app. */
+   storage in this browser (vault.js), dialogs drawn in the page, files that the user chooses, and downloads. */
 import * as V from './vault.js';
 import { esc, hashStr } from './format.js';
 import { dialog, toast, el, icon } from '../ui/dom.js';
 
 export const VERSION = '2.0.0';
-const host = typeof window !== 'undefined' && window.pageHost && typeof window.pageHost.use === 'function' ? window.pageHost : null;
-const use = (name) => (host ? host.use(name).catch(() => null) : Promise.resolve(null));
-const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
-let dl = null;
 
 /* ---------- files that the user chooses ---------- */
 function pick(accept, many) {
@@ -21,13 +16,7 @@ function pick(accept, many) {
 
 /* ---------- downloads ---------- */
 async function download(name, data) {
-  const file = name.replace(/[^\p{L}\p{N} ._()+-]+/gu, '-').trim() || 'file.txt', d = dl && (await within(dl, 6000));
-  if (d) { try { await d.save({ filename: file, data }); return { path: file }; } catch (e) { if (e && e.code === 'declined') return { canceled: true }; if (e && e.code === 'rate_limited') { toast('Another download is still waiting for your answer.'); return { canceled: true }; } } } else if (!host) {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])); a.download = file; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); return { path: file };
-  }
-  /* no download here: text can be copied, a picture can be saved with the browser's own menu */
-  if (typeof data === 'string') { const r = await dialog({ title: 'This view cannot save files', body: `<p>Copy the content of ${esc(file)} and paste it into a text file or a spreadsheet, or open the page in a browser on a computer.</p>`, buttons: [{ l: 'Cancel', v: null }, { l: 'Copy the content', pri: true, v: 1 }] }); if (r && (await copyText(data))) toast('Copied.'); } else { const u = URL.createObjectURL(data); await dialog({ title: esc(file), wide: true, body: `<p>This view cannot save files. Right-click the picture, or hold it, to copy or save it.</p><img src="${u}" alt="${esc(file)}" style="max-width:100%;border:1px solid var(--line)">` }); URL.revokeObjectURL(u); }
-  return { canceled: true };
+  const file = name.replace(/[^\p{L}\p{N} ._()+-]+/gu, '-').trim() || 'file.txt', a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])); a.download = file; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); return { path: file };
 }
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); return true; } catch (e) { /* not allowed here: the older way below */ }
@@ -66,16 +55,10 @@ let last = null;
 const loadSession = async () => { const r = V.get('session', 'last'); return r ? r.v : null; };
 async function saveSession(s, sig, first) { if (first) { last = sig; return; } if (sig === last) return; last = sig; V.put('session', 'last', s); }
 
-const trouble = (what, r) => { const n = r && r.v ? esc(r.v.name || r.v.pn || 'This item') : ''; if (what === 'large') toast(`${n || 'This item'} is too large for the page’s storage, so it stays in this browser only.`); else if (what === 'full') toast('The page’s storage is full. New items stay in this browser only; delete saved projects you no longer need.'); };
-
 const had = { devices: new Set(), parts: new Set() };     // what the program knows of: only that can be deleted by saving
 export const web = {
-  boot(start) {
-    dl = use('downloads'); const h = host && host.hot, go = async (d) => { await V.open(d && d.vault); await start(); };
-    if (h && typeof h.snapshot === 'function') h.snapshot(() => ({ vault: V.handover() })); if (h && typeof h.ready === 'function') h.ready(go); else go((h && h.data) || {});
-  },
-  connect: (before, change) => V.connect(use, { before, change, trouble }),
-  storage: V.where, hurry: V.hurry, pending: V.pending, projects,
+  async boot(start) { await V.open(); await start(); },
+  storage: V.where, projects,
   loadSession, saveSession,
   loadLibrary: async () => { const [devices, parts] = ['devices', 'parts'].map((k) => { const l = V.list(k); had[k] = new Set(l.map((r) => r.id)); return l.map((r) => r.v); }); return devices.length || parts.length ? { devices, parts } : null; },
   saveLibrary: async (l) => { for (const k of ['devices', 'parts']) had[k] = V.replace(k, l[k], had[k]); },

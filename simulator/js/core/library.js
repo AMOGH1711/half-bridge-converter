@@ -29,8 +29,6 @@ function apply(s) {
     for (const p of Array.isArray(s.parts) ? s.parts : []) { const c = cleanPart(p); if (c) LIB.user.push(c); }
   }
 }
-/* in a web page: takes over records that arrived from the page's database */
-export async function reloadLibrary() { let s = null; try { s = await platform.loadLibrary(); } catch (e) { return; } apply(s); emit('library'); }
 let st = 0;
 export function save() { clearTimeout(st); st = setTimeout(flushLibrary, 150); }
 export const flushPending = () => { if (st) flushLibrary(); };

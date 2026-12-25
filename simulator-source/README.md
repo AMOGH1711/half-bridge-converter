@@ -69,9 +69,8 @@ A project file contains the MOSFET records and own parts that it uses, so it ope
 The same program also runs as a web page: `npm run web` puts it together in `dist-web/` from the same modules and styles, not
 bundled. What differs is in `app/js/core/web.js` and `app/js/core/vault.js`:
 
-- The library, projects (saved by name) and the last design are kept in the browser and, when the hosting page offers a
-  database, in that person's private part of its database, so they are there on other devices. Datasheet files stay in the
-  browser. “Download project file…” gives a `.hbsim.json` file, which the desktop program opens after renaming it to `.hbsim`.
+- The library, projects (saved by name), the last design and datasheet files are kept in the browser.
+  “Download project file…” gives a `.hbsim.json` file, which the desktop program opens after renaming it to `.hbsim`.
 - PDF.js and tesseract.js come from cdn.jsdelivr.net or unpkg.com when a datasheet is imported, in the versions of the desktop
   program; fonts come from Google Fonts. No other network access.
 - Keys: Run is Ctrl+Enter, Finish at once is Ctrl+Shift+Enter, `/` finds a component. Keys that belong to the browser are free.
