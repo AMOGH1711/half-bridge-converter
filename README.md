@@ -8,6 +8,12 @@ calculation and simulation, not from measurements.
 
 ![Half-Bridge Simulator 2 with this converter: schematic, start-up waveforms and MOSFET data](images/simulator.png)
 
+## Project flow
+
+Grey steps are done, orange is the current step, and outlined steps are still to come.
+
+![Project flowchart: the power stage and the simulations are done, the control loop is next](images/Half-bridge%20converter%20project%20flowchart.png)
+
 ## What is here
 
 | Folder | Contents |
